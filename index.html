@@ -1,0 +1,2333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OUTRANKED — The U.S. Military's Network</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0C0C0E">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OUTRANKED">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root{
+    --gold:#D4AF37; --gold-bright:#FFD75A; --bg:#0C0C0E; --panel:rgba(16,16,22,.10);
+    --panel-solid:rgba(24,24,30,.45); --line:rgba(212,175,55,.45); --text:#EBEBEB; --muted:#9A9AA0;
+    --army:#4B5320; --navy:#002A5C; --air_force:#004E98; --marine_corps:#82202A;
+    --coast_guard:#C85A1E; --space_force:#1E1E3C; --mess_hall:#3A3220;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:#060607;
+    color:var(--text); font-family:"Segoe UI",system-ui,-apple-system,sans-serif; overflow-x:hidden;
+  }
+  /* ---------- BLUEPRINT BACKGROUND ---------- */
+  #blueprint{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+  /* animated drafting grid: fine + major lines, slowly panning */
+  #blueprint .grid{position:absolute;inset:-120px;
+    background-image:
+      linear-gradient(rgba(255,215,90,.09) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,215,90,.09) 1px, transparent 1px),
+      linear-gradient(rgba(212,175,55,.20) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(212,175,55,.20) 1px, transparent 1px);
+    background-size:24px 24px, 24px 24px, 120px 120px, 120px 120px;
+    animation:gridPan 60s linear infinite;}
+  @keyframes gridPan{from{transform:translate(0,0)}to{transform:translate(120px,120px)}}
+  /* soft gold glow pockets so the black isn't flat */
+  #blueprint .glowspot{position:absolute;inset:0;
+    background:radial-gradient(700px 420px at 85% 6%, rgba(212,175,55,.11), transparent 65%),
+               radial-gradient(560px 380px at 4% 96%, rgba(212,175,55,.08), transparent 65%);}
+  /* schematic linework draws itself, then redraws */
+  #blueprint svg{position:absolute;inset:0;width:100%;height:100%}
+  #blueprint .draw{fill:none;stroke:rgba(255,215,90,.5);stroke-width:1.4;
+    stroke-dasharray:900;stroke-dashoffset:900;animation:draw 14s ease-in-out infinite}
+  #blueprint .draw.d2{animation-delay:4s;stroke:rgba(212,175,55,.4)}
+  #blueprint .draw.d3{animation-delay:8s;stroke:rgba(255,215,90,.36)}
+  @keyframes draw{0%{stroke-dashoffset:900;opacity:0}12%{opacity:1}55%{stroke-dashoffset:0;opacity:1}
+    78%{stroke-dashoffset:0;opacity:.55}100%{stroke-dashoffset:-900;opacity:0}}
+  #blueprint .dash{fill:none;stroke:rgba(212,175,55,.3);stroke-width:1;stroke-dasharray:6 8;
+    animation:dashSpin 40s linear infinite;transform-origin:center}
+  @keyframes dashSpin{to{stroke-dashoffset:-560}}
+  /* vignette for depth */
+  #blueprint::after{content:"";position:absolute;inset:0;
+    background:radial-gradient(120% 95% at 50% 42%, transparent 55%, rgba(0,0,0,.6) 100%)}
+  .glass{background:var(--panel);backdrop-filter:saturate(1.4);-webkit-backdrop-filter:saturate(1.4);
+    border:1px solid rgba(212,175,55,.38);border-radius:18px;
+    box-shadow:0 0 0 1px rgba(255,215,90,.05), 0 12px 40px rgba(0,0,0,.5),
+      inset 0 1px 0 rgba(255,255,255,.14), inset 0 -14px 30px rgba(255,255,255,.02);}
+  .glow{box-shadow:0 0 18px rgba(212,175,55,.25), 0 8px 32px rgba(0,0,0,.55)}
+  header.topbar{
+    backdrop-filter:blur(22px) saturate(1.45);-webkit-backdrop-filter:blur(22px) saturate(1.45);
+    background:rgba(16,16,22,.38)}
+  /* tab bar (FEED / UNITS / COMMS / ARMORY / YOU): solid — no see-through */
+  bottombar#bottomNav{
+    background:#17171D;                                  /* fully opaque — nothing shows through */
+    backdrop-filter:none;-webkit-backdrop-filter:none;
+    border:1px solid rgba(212,175,55,.55);
+    box-shadow:0 0 0 1px rgba(255,215,90,.06), 0 14px 40px rgba(0,0,0,.75),
+      inset 0 1px 0 rgba(255,255,255,.1);
+    bottom:calc(10px + env(safe-area-inset-bottom,0px))} /* clears the iPhone home indicator */
+
+  button{font-family:inherit;cursor:pointer;border:none;transition:transform .18s cubic-bezier(.34,1.56,.64,1),box-shadow .18s, filter .18s}
+  button:active{transform:scale(.97)}
+  .btn-gold{background:linear-gradient(180deg,var(--gold-bright),var(--gold));color:#151510;font-weight:700;
+    border-radius:999px;padding:14px 28px;font-size:16px;letter-spacing:.02em}
+  .btn-gold:hover{filter:brightness(1.08);box-shadow:0 0 24px rgba(255,215,90,.45)}
+  .btn-ghost{background:transparent;color:var(--muted);border:1px solid rgba(154,154,160,.35);
+    border-radius:999px;padding:10px 20px;font-size:13px}
+  .btn-ghost:hover{color:var(--gold-bright);border-color:var(--line)}
+  .hidden{display:none!important}
+  .badge{display:inline-flex;align-items:center;gap:4px;color:var(--gold-bright);font-size:12px;font-weight:700}
+  .fade-in{animation:fadeUp .45s cubic-bezier(.22,.9,.36,1) both}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+  @keyframes shimmer{0%{background-position:-400px 0}100%{background-position:400px 0}}
+  .skel{height:86px;border-radius:16px;background:linear-gradient(90deg,#17171c 25%,#232329 50%,#17171c 75%);
+    background-size:800px 100%;animation:shimmer 1.2s infinite linear;margin-bottom:12px}
+
+  /* ---------- LOGIN ---------- */
+  #login{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+  .hero-wrap{position:relative;width:min(660px,94vw);height:min(480px,74vw)}
+  #heroCanvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+  #heroCanvas:active{cursor:grabbing}
+  .hero-text{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);z-index:2;pointer-events:none}
+  #login h1{font-family:"Black Ops One","Segoe UI",sans-serif;font-size:clamp(42px,8.5vw,72px);
+    letter-spacing:.1em;font-weight:400;
+    /* frosted-glass letters: translucent gradient fill, faint edge, moving sheen */
+    background:linear-gradient(115deg,
+      rgba(184,142,32,.72) 0%, rgba(140,105,25,.34) 30%,
+      rgba(110,82,18,.18) 48%, rgba(212,166,50,.58) 62%,
+      rgba(140,105,25,.28) 78%, rgba(196,152,40,.66) 100%);
+    background-size:220% 220%;
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    -webkit-text-stroke:1px rgba(230,190,80,.42);
+    animation:glassSheen 7s ease-in-out infinite alternate;
+    filter:drop-shadow(0 1px 0 rgba(255,215,90,.22))
+           drop-shadow(0 10px 26px rgba(0,0,0,.85))
+           drop-shadow(0 0 24px rgba(212,175,55,.28))}
+  @keyframes glassSheen{from{background-position:0% 0%}to{background-position:100% 100%}}
+  #login .tag{color:var(--gold-bright);letter-spacing:.28em;font-size:12px;font-weight:600;margin-top:6px;
+    text-shadow:0 2px 14px rgba(0,0,0,.9)}
+  .gold-divider{width:150px;height:1px;margin:18px auto 0;
+    background:linear-gradient(90deg, transparent, var(--gold) 30%, var(--gold-bright) 50%, var(--gold) 70%, transparent)}
+  .ms-btn{display:flex;align-items:center;gap:12px;
+    background:linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03) 45%, rgba(212,175,55,.08));
+    
+    border:1px solid rgba(212,175,55,.55);color:var(--text);font-weight:600;
+    border-radius:999px;padding:14px 28px;font-size:16px;letter-spacing:.02em;
+    box-shadow:0 0 16px rgba(212,175,55,.18), 0 8px 28px rgba(0,0,0,.5),
+               inset 0 1px 0 rgba(255,255,255,.22), inset 0 -8px 18px rgba(212,175,55,.06)}
+  .ms-btn:hover{border-color:var(--gold-bright);color:#fff;filter:none;
+    box-shadow:0 0 26px rgba(255,215,90,.35), 0 8px 28px rgba(0,0,0,.5),
+               inset 0 1px 0 rgba(255,255,255,.3)}
+  .ms-logo{display:inline-grid;grid-template-columns:9px 9px;grid-gap:2px}
+  .ms-logo i{width:9px;height:9px;display:block}
+  .drag-hint{color:rgba(212,175,55,.55);font-size:10px;letter-spacing:.3em;margin:2px 0 22px}
+  #loginErr{color:#ff9c9c;font-size:13px;margin-top:14px;max-width:420px}
+
+  /* ---------- APP SHELL ---------- */
+  #app{max-width:760px;margin:0 auto;padding:0 14px 110px}
+  header.topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;
+    padding:14px 18px;margin:10px 0 18px}
+  .topbar .brand{font-family:"Black Ops One","Segoe UI",sans-serif;font-weight:400;letter-spacing:.18em;font-size:15px;color:var(--gold-bright)}
+  .topbar .who{font-size:12px;color:var(--muted);text-align:right;line-height:1.5}
+  .topbar .who b{color:var(--text)}
+  nav.tabs{display:flex;flex-wrap:wrap;gap:8px;padding:8px;margin-bottom:18px}
+  @media (max-width:640px){
+    nav.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+    nav.tabs::-webkit-scrollbar{display:none}
+  }
+  .tab{flex:0 0 auto;padding:10px 18px;border-radius:999px;background:transparent;color:var(--muted);
+    font-size:13px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+  .tab.active{color:var(--gold-bright);border-color:var(--line);background:rgba(212,175,55,.08);
+    box-shadow:0 0 14px rgba(212,175,55,.18)}
+  .composer{padding:16px;margin-bottom:20px}
+  .composer textarea{width:100%;background:transparent;border:none;outline:none;resize:vertical;
+    color:var(--text);font-family:inherit;font-size:15px;min-height:64px}
+  .composer .row{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+  .composer .count{font-size:11px;color:var(--muted)}
+  .post{padding:16px 18px;margin-bottom:14px;
+    background:rgba(16,16,22,.16);backdrop-filter:saturate(1.45);
+    -webkit-backdrop-filter:saturate(1.4);
+    border:1px solid rgba(212,175,55,.34);
+    box-shadow:0 0 0 1px rgba(255,215,90,.04), 0 10px 34px rgba(0,0,0,.42),
+               inset 0 1px 0 rgba(255,255,255,.13)}
+  .post:hover{border-color:rgba(212,175,55,.55)}
+  /* search */
+  .searchbar{display:flex;align-items:center;gap:10px;padding:10px 16px;margin-bottom:14px;
+    background:rgba(14,14,20,.09);backdrop-filter:saturate(1.5);-webkit-backdrop-filter:saturate(1.5)}
+  .searchbar input{flex:1;background:transparent;border:none;outline:none;color:var(--text);
+    font-family:inherit;font-size:14px}
+  .searchbar .icon{color:var(--gold);font-size:14px}
+  /* replies */
+  .replies{margin-top:12px;border-top:1px solid rgba(212,175,55,.18);padding-top:10px}
+  .reply{display:flex;gap:10px;padding:8px 0}
+  .reply .avatar{width:28px;height:28px;font-size:11px;flex:0 0 28px}
+  .reply .rbody{font-size:13.5px;line-height:1.5}
+  .reply .rmeta{font-size:11px;color:var(--muted)}
+  .reply-compose{display:flex;gap:8px;margin-top:8px}
+  .reply-compose input{flex:1;background:rgba(16,16,22,.22);border:1px solid rgba(212,175,55,.3);
+    border-radius:999px;padding:9px 16px;color:var(--text);font-family:inherit;font-size:13px;outline:none}
+  .reply-compose input:focus{border-color:var(--gold)}
+  .reply-compose button{background:linear-gradient(180deg,var(--gold-bright),var(--gold));
+    color:#151510;font-weight:700;border-radius:999px;padding:0 18px;font-size:13px}
+  /* rally points */
+  .event{padding:16px 18px;margin-bottom:14px;display:flex;gap:14px;align-items:flex-start;
+    background:rgba(14,14,20,.09);backdrop-filter:saturate(1.5);-webkit-backdrop-filter:saturate(1.5)}
+  .event .date{flex:0 0 62px;text-align:center;border:1px solid var(--line);border-radius:12px;padding:8px 4px}
+  .event .date b{display:block;font-size:20px;color:var(--gold-bright)}
+  .event .date span{font-size:10px;letter-spacing:.12em;color:var(--muted)}
+  .event h3{font-size:15px;margin-bottom:3px}
+  .event .emeta{font-size:12px;color:var(--muted);line-height:1.6}
+  .event .rsvp{margin-left:auto;flex:0 0 auto}
+  .event .rsvp button{background:transparent;border:1px solid var(--line);color:var(--gold-bright);
+    border-radius:999px;padding:8px 16px;font-size:12.5px;font-weight:700}
+  .event .rsvp button.going{background:linear-gradient(180deg,var(--gold-bright),var(--gold));color:#151510;border:none}
+  .event-form{padding:16px;margin-bottom:18px}
+  .event-form .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .event-form input{width:100%;background:rgba(16,16,22,.22);border:1px solid rgba(212,175,55,.3);
+    border-radius:10px;padding:10px 12px;color:var(--text);font-family:inherit;font-size:13.5px;outline:none;margin-bottom:10px}
+  .event-form input:focus{border-color:var(--gold)}
+  /* comrades (friends) */
+  .frow{display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:10px;border-radius:16px;
+    background:rgba(14,14,20,.09);backdrop-filter:saturate(1.5);-webkit-backdrop-filter:saturate(1.5);
+    border:1px solid rgba(212,175,55,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+  .frow .fname{font-weight:700;font-size:14px}
+  .frow .fmeta{font-size:11.5px;color:var(--muted)}
+  .frow .factions{margin-left:auto;display:flex;gap:8px}
+  .frow .factions button{border-radius:999px;padding:8px 16px;font-size:12.5px;font-weight:700}
+  .fb-gold{background:linear-gradient(180deg,var(--gold-bright),var(--gold));color:#151510;border:none}
+  .fb-ghost{background:transparent;border:1px solid var(--line);color:var(--gold-bright)}
+  .sec-label{font-size:11px;letter-spacing:.2em;color:var(--gold);font-weight:700;margin:18px 4px 10px}
+  /* direct messages */
+  .chat-thread{display:flex;flex-direction:column;gap:8px;padding:16px;min-height:300px;max-height:52vh;
+    overflow-y:auto;margin-bottom:12px}
+  .bubble{max-width:78%;padding:10px 14px;border-radius:16px;font-size:14px;line-height:1.5;white-space:pre-wrap}
+  .bubble .bt{font-size:10px;color:var(--muted);margin-top:4px}
+  .bubble.mine{align-self:flex-end;background:linear-gradient(160deg,rgba(212,175,55,.24),rgba(212,175,55,.10));
+    backdrop-filter:saturate(1.3);-webkit-backdrop-filter:saturate(1.3);
+    border:1px solid rgba(212,175,55,.45);border-bottom-right-radius:4px}
+  .bubble.theirs{align-self:flex-start;background:rgba(26,26,34,.15);
+    backdrop-filter:saturate(1.3);-webkit-backdrop-filter:saturate(1.3);
+    border:1px solid rgba(255,255,255,.12);border-bottom-left-radius:4px}
+  .chat-head{display:flex;align-items:center;gap:10px;padding:12px 16px;margin-bottom:12px}
+  .chat-head .back{background:none;color:var(--gold-bright);font-size:18px;padding:0 6px}
+  .chat-compose{display:flex;gap:8px}
+  .chat-compose input{flex:1;background:rgba(16,16,22,.22);border:1px solid rgba(212,175,55,.3);
+    border-radius:999px;padding:12px 18px;color:var(--text);font-family:inherit;font-size:14px;outline:none}
+  .chat-compose input:focus{border-color:var(--gold)}
+  .chat-compose button{background:linear-gradient(180deg,var(--gold-bright),var(--gold));
+    color:#151510;font-weight:700;border-radius:999px;padding:0 22px;font-size:14px}
+  .post .head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  .avatar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;
+    color:#151510;background:linear-gradient(160deg,var(--gold-bright),var(--gold));flex:0 0 40px}
+  .post .name{font-weight:700;font-size:14px}
+  .post .meta{font-size:11.5px;color:var(--muted)}
+  .space-chip{font-size:10px;font-weight:700;letter-spacing:.08em;padding:3px 9px;border-radius:999px;
+    border:1px solid var(--line);color:var(--gold-bright);margin-left:auto;text-transform:uppercase}
+  .post .body{font-size:14.5px;line-height:1.55;white-space:pre-wrap}
+  .post .actions{display:flex;gap:18px;margin-top:12px}
+  .act{background:none;color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:6px}
+  .act:hover{color:var(--gold-bright)}
+  .act.saluted{color:var(--gold-bright)}
+  .act .chev{font-size:14px}
+  @keyframes stamp{0%{transform:scale(.4)}60%{transform:scale(1.35)}100%{transform:scale(1)}}
+  .act.saluted .chev{display:inline-block;animation:stamp .4s cubic-bezier(.34,1.56,.64,1)}
+  .empty{color:var(--muted);text-align:center;padding:40px 0;font-size:14px}
+  .branch-banner{padding:14px 18px;margin-bottom:16px;display:flex;align-items:center;gap:12px;border-left:4px solid var(--gold)}
+  .branch-banner .chevs{color:var(--gold-bright);font-size:20px;letter-spacing:-2px}
+  .branch-banner h2{font-size:16px;letter-spacing:.08em}
+  .branch-banner p{font-size:12px;color:var(--muted)}
+  /* profile */
+  .profile-card{padding:24px;text-align:center;margin-bottom:20px}
+  .profile-card .avatar{width:72px;height:72px;font-size:26px;margin:0 auto 12px}
+  .profile-card h2{letter-spacing:.04em}
+  .profile-card .sub{color:var(--muted);font-size:13px;margin:6px 0 16px}
+  .stats{display:flex;justify-content:center;gap:28px;margin-bottom:18px}
+  .stats div{text-align:center}
+  .stats b{display:block;font-size:18px;color:var(--gold-bright)}
+  .stats span{font-size:11px;color:var(--muted);letter-spacing:.08em}
+  .field{display:flex;flex-direction:column;gap:6px;text-align:left;margin-bottom:14px}
+  .field label{font-size:11px;letter-spacing:.14em;color:var(--gold);font-weight:700}
+  .field input,.field select{background:var(--panel-solid);border:1px solid rgba(212,175,55,.3);border-radius:10px;
+    padding:10px 12px;color:var(--text);font-family:inherit;font-size:14px;outline:none}
+  .field input:focus,.field select:focus{border-color:var(--gold);box-shadow:0 0 10px rgba(212,175,55,.25)}
+  .note{font-size:12px;color:var(--muted);line-height:1.6;margin-top:10px}
+  bottombar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:60;display:flex;gap:4px;
+    padding:7px}
+  bottombar button{display:flex;flex-direction:column;align-items:center;gap:3px;background:transparent;
+    color:var(--muted);font-size:9.5px;letter-spacing:.1em;font-weight:700;padding:8px 13px;
+    border-radius:14px;min-width:56px}
+  bottombar button .bi{font-size:17px;line-height:1}
+  bottombar button.active{color:var(--gold-bright);background:rgba(212,175,55,.10);
+    box-shadow:0 0 12px rgba(212,175,55,.22)}
+  bottombar button:hover{color:var(--gold-bright)}
+  nav.tabs:empty{display:none}
+  @keyframes viewIn{0%{opacity:0;transform:translateY(14px) scale(.985)}
+    70%{opacity:1;transform:translateY(-2px) scale(1.002)}100%{opacity:1;transform:none}}
+  .view-anim{animation:viewIn .36s cubic-bezier(.3,1.2,.5,1)}
+  /* staggered spring cascade — list items rise in sequence with a soft overshoot */
+  @keyframes springIn{0%{opacity:0;transform:translateY(22px) scale(.95)}
+    65%{opacity:1;transform:translateY(-3px) scale(1.008)}100%{opacity:1;transform:none}}
+  .spring-item{animation:springIn .5s cubic-bezier(.34,1.56,.64,1) both}
+  /* springy press feedback on every tappable card */
+  .gcard,.crow,.frow,.post,.event{transition:transform .16s cubic-bezier(.34,1.56,.64,1)}
+  .gcard:active,.crow:active,.frow:active,.post:active,.event:active{transform:scale(.985)}
+  .rcard:active{transform:scale(.955)}
+  /* card -> detail expansion: tool panel grows out of the tapped card's position */
+  @keyframes expandIn{0%{opacity:0;transform:scale(.62)}
+    72%{opacity:1;transform:scale(1.012)}100%{opacity:1;transform:scale(1)}}
+  .expand-in{animation:expandIn .42s cubic-bezier(.3,1.25,.45,1) both}
+  /* iOS-sheet depth: the app recedes behind the profile modal */
+  #app{transition:transform .38s cubic-bezier(.25,1,.4,1), filter .38s ease}
+  body.depth #app{transform:scale(.965) translateY(6px);filter:brightness(.68) saturate(.85)}
+  /* modal springs up instead of just fading */
+  @keyframes modalPop{0%{opacity:0;transform:translateY(26px) scale(.88)}
+    70%{opacity:1;transform:translateY(-3px) scale(1.01)}100%{opacity:1;transform:none}}
+  .pmodal{animation:modalPop .42s cubic-bezier(.34,1.45,.55,1) both}
+  .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);opacity:0;z-index:99;
+    padding:12px 22px;border-radius:999px;font-size:13.5px;transition:all .3s cubic-bezier(.22,.9,.36,1);pointer-events:none}
+  .toast.show{opacity:1;transform:translateX(-50%)}
+
+
+  /* ---------- GROUP TAG (under names) ---------- */
+  .gtag{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;font-weight:700;
+    letter-spacing:.06em;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:1px;
+    border:1px solid rgba(212,175,55,.4);color:var(--gold-bright);background:rgba(212,175,55,.08);
+    text-transform:uppercase;white-space:nowrap}
+  .post .head .avatar, .post .name, .frow .avatar, .frow .fname{cursor:pointer}
+  .post .name:hover, .frow .fname:hover{text-decoration:underline;text-decoration-color:rgba(212,175,55,.6)}
+  .avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+
+  /* ---------- UNITS & GROUPS ---------- */
+  .gcard{padding:16px 18px;margin-bottom:12px;border-radius:18px;display:flex;align-items:center;gap:14px;
+    background:rgba(14,14,20,.09);backdrop-filter:saturate(1.5);-webkit-backdrop-filter:saturate(1.5);
+    border:1px solid rgba(212,175,55,.30);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+  .gcard .gicon{flex:0 0 46px;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;
+    font-size:20px;color:var(--gold-bright);border:1px solid var(--line);background:rgba(212,175,55,.08)}
+  .gcard h3{font-size:14.5px;letter-spacing:.02em}
+  .gcard .gmeta{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .gcard .gact{margin-left:auto;display:flex;gap:8px;flex:0 0 auto}
+  .gcard .gact button{border-radius:999px;padding:9px 18px;font-size:12.5px;font-weight:700}
+  .echelon{font-size:9px;font-weight:800;letter-spacing:.14em;padding:2px 8px;border-radius:4px;
+    border:1px solid rgba(212,175,55,.4);color:var(--gold);margin-left:8px;vertical-align:1px}
+  .gform{padding:16px;margin-bottom:18px;border-radius:18px}
+  .gform input,.gform select{width:100%;background:rgba(16,16,22,.22);border:1px solid rgba(212,175,55,.3);
+    border-radius:10px;padding:10px 12px;color:var(--text);font-family:inherit;font-size:13.5px;outline:none;margin-bottom:10px}
+  .gform input:focus,.gform select:focus{border-color:var(--gold)}
+  .gform .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  /* group channel (chat) */
+  #groupThread .chat-head .gtitle{font-weight:700;font-size:14px}
+  #groupThread .chat-head .gsub{font-size:11px;color:var(--muted)}
+  .bubble .bwho{font-size:10.5px;font-weight:700;color:var(--gold-bright);margin-bottom:3px}
+
+  /* ---------- CONTACTS ---------- */
+  .crow{display:flex;align-items:center;gap:12px;padding:13px 16px;margin-bottom:10px;border-radius:16px;
+    background:rgba(14,14,20,.09);backdrop-filter:saturate(1.5);-webkit-backdrop-filter:saturate(1.5);
+    border:1px solid rgba(212,175,55,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+  .crow .cicon{flex:0 0 38px;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;
+    font-size:16px;border:1px solid var(--line);color:var(--gold-bright);background:rgba(212,175,55,.07)}
+  .crow.urgent .cicon{border-color:rgba(229,72,77,.6);color:#ff9c9c;background:rgba(229,72,77,.08)}
+  .crow .cname{font-weight:700;font-size:13.5px}
+  .crow .cnote{font-size:11px;color:var(--muted);margin-top:1px}
+  .crow .cnum{margin-left:auto;flex:0 0 auto}
+  .crow .cnum a{color:var(--gold-bright);font-weight:700;font-size:13.5px;text-decoration:none;
+    border:1px solid var(--line);border-radius:999px;padding:7px 14px;display:inline-block}
+  .crow .cnum a:hover{background:rgba(212,175,55,.1)}
+  .crow .cnum button{background:transparent;border:1px dashed rgba(154,154,160,.4);color:var(--muted);
+    border-radius:999px;padding:7px 14px;font-size:12px}
+  .crow .cnum button:hover{color:var(--gold-bright);border-color:var(--line)}
+  .linkrow{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
+  .linkrow a{font-size:12px;color:var(--gold-bright);text-decoration:none;border:1px solid rgba(212,175,55,.35);
+    border-radius:999px;padding:7px 14px;background:rgba(212,175,55,.05)}
+  .linkrow a:hover{background:rgba(212,175,55,.12)}
+
+  /* ---------- THE ARMORY (resource hub) ---------- */
+  .rgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+  @media (max-width:560px){.rgrid{grid-template-columns:1fr}}
+  .rcard{padding:16px;border-radius:18px;cursor:pointer;text-align:left;
+    background:rgba(14,14,20,.09);backdrop-filter:saturate(1.5);-webkit-backdrop-filter:saturate(1.5);
+    border:1px solid rgba(212,175,55,.30);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+    transition:border-color .2s, box-shadow .2s, transform .18s}
+  .rcard:hover{border-color:var(--gold);box-shadow:0 0 18px rgba(212,175,55,.22);transform:translateY(-2px)}
+  .rcard .ricon{font-size:22px;margin-bottom:8px}
+  .rcard h3{font-size:14px;color:var(--text);letter-spacing:.02em}
+  .rcard p{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5}
+  .rpanel{padding:18px;border-radius:18px;margin-bottom:16px}
+  .rpanel h3{font-size:15px;letter-spacing:.04em;margin-bottom:4px}
+  .rpanel .rsub{font-size:12px;color:var(--muted);margin-bottom:14px}
+  .rback{background:none;color:var(--gold-bright);font-size:13px;font-weight:700;padding:0;margin-bottom:14px}
+  /* ACFT */
+  .acft-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+  @media (max-width:560px){.acft-grid{grid-template-columns:repeat(2,1fr)}}
+  .acft-ev label{display:block;font-size:10px;letter-spacing:.12em;color:var(--gold);font-weight:800;margin-bottom:4px}
+  .acft-ev input{width:100%;background:rgba(16,16,22,.22);border:1px solid rgba(212,175,55,.3);border-radius:10px;
+    padding:10px 12px;color:var(--text);font-family:inherit;font-size:15px;outline:none;text-align:center}
+  .acft-ev input:focus{border-color:var(--gold)}
+  .acft-ev input.fail{border-color:rgba(229,72,77,.7)}
+  .acft-total{display:flex;align-items:center;gap:14px;padding:12px 16px;border-radius:14px;margin-bottom:12px;
+    border:1px solid var(--line);background:rgba(212,175,55,.06)}
+  .acft-total b{font-size:26px;color:var(--gold-bright)}
+  .acft-total .verdict{font-size:12px;font-weight:800;letter-spacing:.14em;margin-left:auto}
+  .acft-total .verdict.go{color:#7fd98a}.acft-total .verdict.nogo{color:#ff9c9c}
+  .hist-row{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid rgba(212,175,55,.14);font-size:12.5px}
+  .hist-row .hbar{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.06);overflow:hidden}
+  .hist-row .hbar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold-bright))}
+  .hist-row .hdate{flex:0 0 78px;color:var(--muted)}
+  .hist-row .htot{flex:0 0 52px;text-align:right;font-weight:700;color:var(--gold-bright)}
+  /* reg wizard */
+  .reg-row{display:flex;align-items:flex-start;gap:12px;padding:12px 4px;border-bottom:1px solid rgba(212,175,55,.14)}
+  .reg-row .rnum{flex:0 0 92px;font-weight:800;font-size:12.5px;color:var(--gold-bright);letter-spacing:.03em}
+  .reg-row .rdesc{font-size:12.5px;color:var(--text);line-height:1.5}
+  .reg-row .rdesc span{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+  /* cover sheet */
+  .cs-preview{border:1px dashed rgba(212,175,55,.4);border-radius:12px;padding:26px 18px;text-align:center;
+    margin:12px 0;background:rgba(255,255,255,.02)}
+  .cs-preview .csmark{font-size:11px;font-weight:800;letter-spacing:.3em;color:#ff9c9c}
+  .cs-preview h4{font-size:16px;letter-spacing:.06em;margin:14px 0 4px}
+  .cs-preview .csorg{font-size:12px;color:var(--muted)}
+  .cs-preview .csby{font-size:11.5px;color:var(--muted);margin-top:16px}
+
+  /* ---------- AWARDS & QUALIFICATIONS ---------- */
+  .awards-row{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:2px 0 16px}
+  .award{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;letter-spacing:.08em;
+    padding:5px 12px;border-radius:6px;text-transform:uppercase;
+    color:var(--gold-bright);border:1px solid rgba(212,175,55,.55);
+    background:linear-gradient(180deg, rgba(212,175,55,.16), rgba(212,175,55,.05));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+  .award::before{content:"★";font-size:9px}
+  .award-pick{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 10px}
+  .award-pick button{font-size:11px;font-weight:700;letter-spacing:.06em;padding:7px 13px;border-radius:999px;
+    background:transparent;border:1px solid rgba(154,154,160,.35);color:var(--muted);text-transform:uppercase}
+  .award-pick button:hover{color:var(--gold-bright);border-color:var(--line)}
+  .award-pick button.on{color:var(--gold-bright);border-color:var(--gold);
+    background:rgba(212,175,55,.12);box-shadow:0 0 10px rgba(212,175,55,.2)}
+  .award-add{display:flex;gap:8px;margin-bottom:8px}
+  .award-add input{flex:1;background:rgba(16,16,22,.22);border:1px solid rgba(212,175,55,.3);border-radius:999px;
+    padding:9px 16px;color:var(--text);font-family:inherit;font-size:12.5px;outline:none}
+  .award-add input:focus{border-color:var(--gold)}
+  .award-add button{background:transparent;border:1px solid var(--line);color:var(--gold-bright);
+    border-radius:999px;padding:0 16px;font-size:12.5px;font-weight:700}
+  .valor-note{font-size:11.5px;line-height:1.6;color:var(--muted);border-left:3px solid rgba(229,72,77,.55);
+    background:rgba(229,72,77,.05);border-radius:0 10px 10px 0;padding:10px 12px;margin:4px 0 14px;text-align:left}
+  .valor-note b{color:#ff9c9c}
+
+  /* ---------- PROFILE BANNER + MODAL ---------- */
+  .pbanner{height:86px;border-radius:14px 14px 0 0;margin:-24px -24px 16px;position:relative;overflow:hidden;
+    background:linear-gradient(120deg, rgba(212,175,55,.35), rgba(212,175,55,.08) 60%, rgba(212,175,55,.25))}
+  .pbanner .blabel{position:absolute;right:12px;bottom:8px;font-size:9.5px;font-weight:800;letter-spacing:.22em;
+    color:rgba(255,255,255,.75);text-transform:uppercase;text-shadow:0 1px 6px rgba(0,0,0,.7)}
+  .pbanner::after{content:"";position:absolute;inset:0;
+    background:repeating-linear-gradient(-45deg, transparent 0 26px, rgba(255,255,255,.035) 26px 52px)}
+  #pBanner{cursor:pointer;transition:box-shadow .2s}
+  #pBanner:hover{box-shadow:inset 0 0 0 2px rgba(212,175,55,.55)}
+  #pBanner .bplus{position:absolute;left:12px;bottom:8px;width:22px;height:22px;border-radius:50%;
+    display:grid;place-items:center;font-size:13px;font-weight:800;color:#151510;z-index:2;
+    background:linear-gradient(180deg,var(--gold-bright),var(--gold));border:2px solid var(--panel-solid)}
+  #pBanner.empty{background:rgba(212,175,55,.04) !important;border-bottom:1px dashed rgba(212,175,55,.4)}
+  #pBanner.empty .blabel{color:rgba(212,175,55,.6)}
+  .profile-card .avatar{position:relative;z-index:1;cursor:pointer;transition:box-shadow .2s, filter .2s}
+  .profile-card .avatar:hover{box-shadow:0 0 0 3px rgba(212,175,55,.55), 0 0 22px rgba(255,215,90,.35)}
+  .profile-card .avatar::after{content:"＋";position:absolute;right:-3px;bottom:-3px;width:24px;height:24px;
+    border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:800;color:#151510;
+    background:linear-gradient(180deg,var(--gold-bright),var(--gold));border:2px solid var(--panel-solid)}
+  .modal-scrim{position:fixed;inset:0;z-index:90;background:rgba(4,4,6,.66);backdrop-filter:blur(6px);
+    display:flex;align-items:center;justify-content:center;padding:20px;animation:fadeUp .25s both}
+  .pmodal{width:min(400px,94vw);border-radius:20px;padding:0 22px 20px;text-align:center;position:relative;
+    max-height:86vh;overflow-y:auto}
+  .pmodal .pbanner{margin:0 -22px 14px;border-radius:20px 20px 0 0;height:92px}
+  .pmodal .avatar{width:76px;height:76px;font-size:26px;margin:-52px auto 10px;position:relative;z-index:2;
+    border:3px solid var(--panel-solid)}
+  .pmodal h2{letter-spacing:.03em;font-size:19px}
+  .pmodal .psub{color:var(--muted);font-size:12.5px;margin:5px 0 10px}
+  .pmodal .ptags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-bottom:12px}
+  .pmodal .stats{margin-bottom:16px}
+  .pmodal .pacts{display:flex;gap:10px;justify-content:center}
+  .pmodal .pclose{position:absolute;top:10px;right:14px;z-index:3;background:rgba(0,0,0,.35);color:var(--text);
+    width:30px;height:30px;border-radius:50%;font-size:15px}
+
+  /* ---------- LUMINOUS TEXT — glow with a dark anchor so glass stays readable ---------- */
+  body{text-shadow:0 1px 3px rgba(0,0,0,.7)}                       /* baseline contrast for all text */
+  .post .body,.rbody,.bubble,.event h3,.rdesc,.prompt-desc,
+  .cnote,.gmeta,.fmeta,.emeta,.note,.rsub,.valor-note{
+    text-shadow:0 0 12px rgba(255,244,214,.10), 0 1px 3px rgba(0,0,0,.85)}
+  .post .name,.fname,.cname,.gcard h3,.rcard h3,.rpanel h3,
+  .branch-banner h2,.profile-card h2,.pmodal h2,.gtitle,.event .date b{
+    text-shadow:0 0 14px rgba(255,235,180,.30), 0 1px 3px rgba(0,0,0,.9)}
+  .brand,.sec-label,.stats b,.reg-row .rnum,.acft-total b,
+  .topbar .who b,.tab.active,.badge{
+    text-shadow:0 0 16px rgba(255,215,90,.55), 0 0 34px rgba(255,215,90,.18), 0 1px 3px rgba(0,0,0,.9)}
+  .gtag,.award,.space-chip,.echelon{
+    text-shadow:0 0 10px rgba(255,215,90,.5)}
+  bottombar button.active,bottombar button.active .bi{
+    text-shadow:0 0 14px rgba(255,215,90,.6), 0 0 30px rgba(255,215,90,.22)}
+  .act.saluted{text-shadow:0 0 12px rgba(255,215,90,.55)}
+  /* slightly brighter base ink compensates for the clearer glass beneath it */
+  .post .body,.rbody,.bubble{color:#F2F1EC}
+
+  /* ---------- MOBILE FIT — stop rows from crushing on narrow screens ---------- */
+  @media (max-width:640px){
+    /* iOS zooms the page when a focused input is under 16px — prevent it */
+    input, select, textarea{font-size:16px !important}
+
+    /* header: give the name room, shrink the wordmark's appetite */
+    header.topbar{padding:12px 14px}
+    .topbar .brand{letter-spacing:.12em;font-size:14px}
+    .topbar .who{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+    .topbar .who b{display:inline}
+
+    /* unit cards: buttons drop to their own row instead of crushing the name */
+    .gcard{flex-wrap:wrap}
+    .gcard .gact{flex-basis:100%;margin-left:0;padding-left:60px;margin-top:4px}
+    .gcard h3{font-size:13.5px}
+
+    /* comrade rows: same treatment */
+    .frow{flex-wrap:wrap}
+    .frow .factions{flex-basis:100%;margin-left:0;padding-left:50px;margin-top:4px}
+
+    /* contacts: number gets its own row, tap targets stay big */
+    .crow{flex-wrap:wrap}
+    .crow .cnum{flex-basis:100%;margin-left:0;padding-left:50px;margin-top:4px}
+    .crow .cnum a{display:inline-block;min-width:120px;text-align:center}
+
+    /* rally points: RSVP drops below the title block */
+    .event{flex-wrap:wrap}
+    .event > div:nth-child(2){flex:1 1 calc(100% - 90px)}
+    .event .rsvp{flex-basis:100%;margin-left:76px;margin-top:6px}
+    .event .date{flex:0 0 54px}
+    .event .date b{font-size:17px}
+
+    /* two-column form rows collapse to one clean column */
+    .event-form .grid2, .gform .grid2{grid-template-columns:1fr}
+
+    /* chips row: tighter pills, comfortable swipe */
+    .tab{padding:9px 14px;font-size:12.5px}
+
+    /* bottom bar: fill the width evenly, keep labels on one line */
+    bottombar#bottomNav{left:10px;right:10px;transform:none;justify-content:space-between;gap:0}
+    bottombar#bottomNav button{min-width:0;flex:1;padding:8px 4px;font-size:9px;letter-spacing:.06em}
+
+    /* cards breathe a little less padding so content wins */
+    .post{padding:14px 14px}
+    .rpanel{padding:15px 13px}
+    .profile-card{padding:22px 16px}
+    .pbanner{margin:-22px -16px 16px}
+
+    /* modal hugs the screen */
+    .pmodal{width:min(400px,96vw);padding:0 16px 18px}
+    .pmodal .pbanner{margin:0 -16px 14px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ BLUEPRINT BACKGROUND ============ -->
+<div id="blueprint">
+  <div class="grid"></div>
+  <div class="glowspot"></div>
+  <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+    <!-- chevron insignia being drafted, upper right -->
+    <path class="draw" d="M1090 130 L1190 60 L1290 130 L1290 165 L1190 95 L1090 165 Z"/>
+    <path class="draw d2" d="M1090 200 L1190 130 L1290 200 L1290 235 L1190 165 L1090 235 Z"/>
+    <path class="draw d3" d="M1090 270 L1190 200 L1290 270 L1290 305 L1190 235 L1090 305 Z"/>
+    <!-- dimension line + ticks -->
+    <path class="draw d2" d="M1060 60 L1060 305 M1050 60 L1070 60 M1050 305 L1070 305"/>
+    <!-- reticle, lower left -->
+    <circle class="dash" cx="170" cy="720" r="110"/>
+    <circle class="dash" cx="170" cy="720" r="60" style="animation-direction:reverse"/>
+    <path class="draw d3" d="M40 720 L120 720 M220 720 L300 720 M170 590 L170 670 M170 770 L170 850"/>
+    <!-- corner drafting marks -->
+    <path class="draw" d="M60 60 L60 120 M60 60 L120 60"/>
+    <path class="draw d2" d="M1380 840 L1380 780 M1380 840 L1320 840"/>
+    <!-- trajectory arc, center -->
+    <path class="draw d3" d="M420 860 Q720 560 1040 820"/>
+  </svg>
+</div>
+
+<!-- ============ LOGIN ============ -->
+<div id="login">
+  <div class="hero-wrap">
+    <canvas id="heroCanvas"></canvas>
+    <div class="hero-text">
+      <h1>OUTRANKED</h1>
+      <div class="tag">THE U.S. MILITARY'S NETWORK</div>
+      <div class="gold-divider"></div>
+    </div>
+  </div>
+  <div class="drag-hint">◇ &nbsp;DRAG TO SPIN&nbsp; ◇</div>
+  <button class="ms-btn" id="msBtn">
+    <span class="ms-logo"><i style="background:#F25022"></i><i style="background:#7FBA00"></i><i style="background:#00A4EF"></i><i style="background:#FFB900"></i></span>
+    Sign in with Microsoft
+  </button>
+  <div style="margin-top:14px"><button class="btn-ghost" id="demoBtn">Preview UI in demo mode</button></div>
+  <div id="loginErr"></div>
+  <div class="note" style="max-width:440px;margin-top:26px;text-align:center">
+    Microsoft Entra ID sign-in is required to create an account and on every launch.
+    Sessions are never persisted — closing this tab logs you out.
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+  <header class="topbar glass">
+    <div class="brand">OUTRANKED</div>
+    <div class="who"><b id="whoName">—</b><br><span id="whoRank">—</span></div>
+  </header>
+
+  <nav class="tabs glass" id="tabs"></nav>
+
+  <div id="branchBanner"></div>
+
+  <div class="searchbar glass" id="searchBox">
+    <span class="icon">⌕</span>
+    <input id="searchInput" placeholder="Search this feed…">
+  </div>
+
+  <!-- Rally Points -->
+  <div id="rallyView" class="hidden">
+    <div class="event-form glass">
+      <input id="evTitle" maxlength="120" placeholder="Event title — e.g. 0500 Ruck, River Trail">
+      <div class="grid2">
+        <input id="evWhen" type="datetime-local">
+        <input id="evWhere" maxlength="160" placeholder="Location">
+      </div>
+      <button class="btn-gold" style="padding:10px 24px;font-size:13.5px" id="evCreate">Post Rally Point</button>
+    </div>
+    <div id="eventList"></div>
+  </div>
+
+  <!-- Comrades (friends) -->
+  <div id="friendsView" class="hidden"></div>
+
+  <!-- Direct messages -->
+  <div id="dmView" class="hidden">
+    <div id="convoList"></div>
+    <div id="threadView" class="hidden">
+      <div class="chat-head glass">
+        <button class="back" id="dmBack">‹</button>
+        <div class="avatar" id="dmAvatar" style="width:34px;height:34px;font-size:13px">?</div>
+        <div class="fname" id="dmName">—</div>
+      </div>
+      <div class="chat-thread glass" id="chatThread"></div>
+      <div class="chat-compose">
+        <input id="dmInput" maxlength="2000" placeholder="Message… (clears after 24h)">
+        <button id="dmSend">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="composer glass" id="composerBox">
+    <textarea id="composeText" maxlength="2000" placeholder="Post to the feed…"></textarea>
+    <div class="row">
+      <span class="count" id="charCount">0 / 2000</span>
+      <button class="btn-gold" style="padding:9px 22px;font-size:13.5px" id="postBtn">Post</button>
+    </div>
+  </div>
+
+  <div id="feed"></div>
+
+  <!-- ============ UNITS & GROUPS ============ -->
+  <div id="groupsView" class="hidden">
+    <div class="gform glass">
+      <div class="sec-label" style="margin-top:0">STAND UP A NEW ELEMENT</div>
+      <input id="gName" maxlength="60" placeholder="Name — e.g. A Co, 2-7 IN  ·  USMA Class of 2027">
+      <div class="grid2">
+        <select id="gType">
+          <option value="Squad">Squad</option><option value="Platoon">Platoon</option>
+          <option value="Company">Company</option><option value="Battalion">Battalion</option>
+          <option value="School">School / Academy</option><option value="Base">Base / Post</option>
+          <option value="Other">Other</option>
+        </select>
+        <select id="gLoc"></select>
+      </div>
+      <button class="btn-gold" style="padding:10px 24px;font-size:13.5px" id="gCreate">Create &amp; Join</button>
+      <div class="note" style="margin-top:8px">Joining a unit puts its tag under your name and unlocks its channel.
+        Linking a location loads that post's contacts and resources for you.</div>
+    </div>
+    <div id="groupList"></div>
+    <!-- group channel -->
+    <div id="groupThread" class="hidden">
+      <div class="chat-head glass">
+        <button class="back" id="gBack">‹</button>
+        <div class="gicon" style="width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:15px;color:var(--gold-bright);border:1px solid var(--line)">⚑</div>
+        <div><div class="gtitle" id="gcTitle">—</div><div class="gsub" id="gcSub">—</div></div>
+      </div>
+      <div class="chat-thread glass" id="gcThread"></div>
+      <div class="chat-compose">
+        <input id="gcInput" maxlength="2000" placeholder="Message the element…">
+        <button id="gcSend">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ CONTACTS ============ -->
+  <div id="contactsView" class="hidden"></div>
+
+  <!-- ============ THE ARMORY (resource hub) ============ -->
+  <div id="armoryView" class="hidden">
+    <div id="armoryHome"></div>
+    <div id="armoryTool" class="hidden"></div>
+  </div>
+
+
+  <!-- profile view -->
+  <div id="profileView" class="hidden">
+    <div class="profile-card glass">
+      <div class="pbanner" id="pBanner"><span class="blabel" id="pBannerLabel"></span></div>
+      <div class="avatar" id="pAvatar" title="Tap to change photo">?</div>
+      <input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp" class="hidden">
+      <input type="file" id="bannerFile" accept="image/png,image/jpeg,image/webp" class="hidden">
+      <h2 id="pName">—</h2>
+      <div class="sub" id="pSub">—</div>
+      <div class="stats">
+        <div><b id="stPosts">0</b><span>POSTS</span></div>
+        <div><b id="stSalutes">0</b><span>SALUTES</span></div>
+        <div><b id="stStatus">—</b><span>STATUS</span></div>
+      </div>
+      <div class="awards-row" id="pAwards"></div>
+      <div class="field"><label>DISPLAY NAME</label><input id="fName" maxlength="40"></div>
+      <div class="field"><label>BRANCH</label>
+        <select id="fBranch">
+          <option value="">— Select branch —</option>
+          <option value="army">U.S. Army</option><option value="navy">U.S. Navy</option>
+          <option value="air_force">U.S. Air Force</option><option value="marine_corps">U.S. Marine Corps</option>
+          <option value="coast_guard">U.S. Coast Guard</option><option value="space_force">U.S. Space Force</option>
+        </select></div>
+      <div class="field"><label>RANK / PAY GRADE</label><input id="fRank" maxlength="30" placeholder="e.g. SFC / E-7"></div>
+      <div class="field"><label>STATUS</label>
+        <select id="fStatus"><option>Active Duty</option><option>Reserve</option><option>National Guard</option><option>Veteran</option></select></div>
+      <div class="field"><label>AVATAR — tap your photo above, or paste an image URL</label>
+        <input id="fAvatar" maxlength="300" placeholder="https://… direct image link"></div>
+      <div class="field"><label>PROFILE BANNER</label>
+        <select id="fBanner"><option value="">None</option><option value="branch">My branch colors</option></select></div>
+      <div class="field"><label>PUSH NOTIFICATIONS</label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button type="button" class="fb-gold" style="border-radius:999px;padding:10px 18px;font-size:13px" id="notifBtn">Enable Notifications</button>
+          <span style="font-size:12px;color:var(--muted)" id="notifStatus"></span>
+        </div>
+        <div class="note">iPhone: install to Home Screen first (Share → Add to Home Screen), then enable. Requires iOS 16.4+.</div>
+      </div>
+      <div class="field"><label>AWARDS &amp; QUALIFICATIONS — shown on your public profile</label>
+        <div class="award-pick" id="awardPick"></div>
+        <div class="award-add">
+          <input id="awardCustom" maxlength="40" placeholder="Add another — e.g. Pathfinder, EFMB…">
+          <button id="awardAdd">Add</button>
+        </div>
+        <div class="valor-note"><b>Stolen valor is real, and it isn't tolerated here.</b>
+          Awards are self-reported on the honor system — the same system your service runs on.
+          Claiming a tab, badge, or qualification you didn't earn disrespects everyone who did,
+          and confirmed false claims are grounds for a permanent ban. Wear what's yours.</div>
+      </div>
+      <button class="btn-gold" style="width:100%" id="saveProfile">Save Profile</button>
+      <div class="note">Verification (gold shield <span class="badge">⛨</span>) is granted by moderators after service
+        verification — it can't be self-assigned. Unverified members can post only in the Mess Hall.</div>
+      <div style="margin-top:16px"><button class="btn-ghost" id="signOut">Sign out</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-scrim hidden" id="pmScrim">
+  <div class="pmodal glass" id="pmCard">
+    <button class="pclose" id="pmClose">✕</button>
+    <div class="pbanner" id="pmBanner"><span class="blabel" id="pmBannerLabel"></span></div>
+    <div class="avatar" id="pmAvatar">?</div>
+    <h2 id="pmName">—</h2>
+    <div class="psub" id="pmSub">—</div>
+    <div class="ptags" id="pmTags"></div>
+    <div class="awards-row" id="pmAwards"></div>
+    <div class="stats">
+      <div><b id="pmPosts">—</b><span>POSTS</span></div>
+      <div><b id="pmSalutes">—</b><span>SALUTES</span></div>
+    </div>
+    <div class="pacts" id="pmActs"></div>
+  </div>
+</div>
+
+<bottombar class="glass" id="bottomNav"></bottombar>
+<div class="toast glass" id="toast"></div>
+
+<script type="module">
+/* =====================================================================
+   OUTRANKED — full-stack client
+   Backend : Supabase (project "Outranked")
+   Auth    : Microsoft Entra ID via Supabase OAuth (provider: azure)
+   ===================================================================== */
+const SUPABASE_URL = "https://wubgyuxmcettzeirirlu.supabase.co";
+const SUPABASE_KEY = "sb_publishable_mosINf1r_qBToUxVbQGxWQ_3XJG45AO";
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: {
+    storage: window.sessionStorage,     // per-session only: closing the tab ends the session
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true
+  }
+});
+
+const BRANCHES = {
+  army:{name:"U.S. Army", est:1775}, navy:{name:"U.S. Navy", est:1775},
+  air_force:{name:"U.S. Air Force", est:1947}, marine_corps:{name:"U.S. Marine Corps", est:1775},
+  coast_guard:{name:"U.S. Coast Guard", est:1790}, space_force:{name:"U.S. Space Force", est:2019}
+};
+const SPACES = [
+  {id:"formation", label:"Formation"},
+  {id:"mess_hall", label:"The Mess Hall"},
+  ...Object.entries(BRANCHES).map(([id,b])=>({id, label:b.name.replace("U.S. ","")}))
+];
+
+let me = null;            // profile row
+let demo = false;
+let currentSpace = "formation";
+let demoPosts = [];
+let demoReplies = {};     // postId -> [replies]
+let demoEvents = [];
+let lastRows = [];        // cache for search filtering
+let rtChannel = null, dmChannel = null;
+let following = new Set(), followers = new Set();   // friend graph (mutual = comrades)
+let peopleCache = {};     // userId -> {display_name, rank, verified}
+let activeDm = null;      // userId of open chat
+let demoDms = {};         // userId -> [{mine, content, created_at}]
+
+const $ = id => document.getElementById(id);
+const CHAT_TTL_H = 24;                     // chats vanish after this many hours
+const chatCutoff = () => new Date(Date.now() - CHAT_TTL_H*3600e3).toISOString();
+const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const initials = n => n.split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase();
+const ago = t => { const s=(Date.now()-new Date(t))/1e3;
+  if(s<60)return"just now"; if(s<3600)return`${s/60|0}m ago`; if(s<86400)return`${s/3600|0}h ago`; return`${s/86400|0}d ago`; };
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2600); }
+
+/* ---------------- 3D HERO — spinning gold chevron (Three.js) -------- */
+async function initHero(){
+  const THREE = await import("three");
+  const {RoomEnvironment} = await import("three/addons/environments/RoomEnvironment.js");
+  const canvas = $("heroCanvas");
+  const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;   // filmic response = richer metal
+  renderer.toneMappingExposure = 1.18;
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),0.04).texture;
+  const cam = new THREE.PerspectiveCamera(40,1,0.1,100); cam.position.set(0,0,8.6);
+
+  // bright polished yellow gold like the pin in the photo (no backdrop — canvas stays transparent)
+  const gold = new THREE.MeshPhysicalMaterial({color:0xe6bc42, metalness:1, roughness:0.11,
+    clearcoat:1.0, clearcoatRoughness:0.12, envMapIntensity:2.3, reflectivity:1,
+    specularIntensity:1.0, sheen:0.15, sheenColor:0xfff3c4});
+
+  /* Sergeant First Class (E-7), built as one properly-registered pin:
+     every stripe spans the SAME width W, all ends are cut flush on the two
+     vertical side lines x = ±W/2, and every gap is the same GAP — so the
+     chevrons and rockers visually attach into a single insignia. */
+  const W = 3.4, T = 0.46, GAP = 0.15, DROP = 1.0, SAG = 0.55;
+  const EX = {depth:0.36,bevelEnabled:true,bevelThickness:0.08,bevelSize:0.065,bevelSegments:7};
+
+  function chevron(){
+    const s = new THREE.Shape();
+    s.moveTo(-W/2, 0); s.lineTo(0, DROP); s.lineTo(W/2, 0);
+    s.lineTo(W/2, -T); s.lineTo(0, DROP-T); s.lineTo(-W/2, -T); s.closePath();
+    const g = new THREE.ExtrudeGeometry(s, EX); g.translate(0,0,-0.18); return g;
+  }
+  /* rocker: circular arc through (±W/2, 0) dipping to (0, −SAG); constant
+     vertical thickness T; ends cut VERTICALLY at x=±W/2 so they sit flush
+     under the chevron ends instead of floating at odd angles */
+  function rocker(){
+    const c = (W*W/4 - SAG*SAG)/(2*SAG);       // arc circle center height
+    const R = c + SAG;
+    const yTop = x => c - Math.sqrt(R*R - x*x); // 0 at edges, −SAG at center
+    const N = 48, s = new THREE.Shape();
+    s.moveTo(-W/2, yTop(-W/2));
+    for(let i=1;i<=N;i++){ const x=-W/2 + W*i/N; s.lineTo(x, yTop(x)); }   // top edge arc
+    s.lineTo(W/2, yTop(W/2)-T);                                            // flush right end
+    for(let i=1;i<=N;i++){ const x= W/2 - W*i/N; s.lineTo(x, yTop(x)-T); } // bottom edge arc
+    s.closePath();                                                          // flush left end
+    const g = new THREE.ExtrudeGeometry(s, EX); g.translate(0,0,-0.18); return g;
+  }
+
+  const grp = new THREE.Group();
+  const STEP = T + GAP;                         // uniform registration
+  // three chevrons, tight stack — side ends align on x=±W/2
+  for(let i=0;i<3;i++){ const m=new THREE.Mesh(chevron(),gold); m.position.y = 1.58 - i*STEP; grp.add(m); }
+  // chevron 3 bottom edge (at the sides) = 1.58 − 2*STEP − T; rockers continue the stack
+  const c3bottom = 1.58 - 2*STEP - T;
+  const rk1 = new THREE.Mesh(rocker(),gold); rk1.position.y = c3bottom - GAP;            grp.add(rk1);
+  const rk2 = new THREE.Mesh(rocker(),gold); rk2.position.y = c3bottom - GAP - STEP;     grp.add(rk2);
+  // spans: apex ≈ +2.58, lowest point ≈ rk2.y − SAG − T ≈ −1.32 → recenter
+  const mid = (2.58 + (rk2.position.y - SAG - T)) / 2;
+  const BASE_Y = -mid;
+  grp.position.y = BASE_Y; scene.add(grp);
+
+  const key = new THREE.DirectionalLight(0xfff2cc, 2.4); key.position.set(3,4,5); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xcfd8ff, 1.1); rim.position.set(-4,2,-3); scene.add(rim);  // cool edge glint
+  const fill = new THREE.DirectionalLight(0xffe9b0, 0.5); fill.position.set(0,-3,2); scene.add(fill); // soft underlight
+  scene.add(new THREE.AmbientLight(0x2a2410, 1.0));
+
+  // interaction: drag to spin with inertia
+  let vel = 0, dragging=false, lastX=0, idle=0;
+  canvas.addEventListener("pointerdown", e=>{dragging=true; lastX=e.clientX; canvas.setPointerCapture(e.pointerId);});
+  canvas.addEventListener("pointermove", e=>{ if(!dragging)return; const dx=e.clientX-lastX; lastX=e.clientX; vel = dx*0.006; grp.rotation.y += dx*0.012; });
+  canvas.addEventListener("pointerup", ()=>dragging=false);
+  canvas.addEventListener("pointercancel", ()=>dragging=false);
+
+  function size(){ const r=canvas.getBoundingClientRect(); renderer.setSize(r.width,r.height,false); cam.aspect=r.width/r.height; cam.updateProjectionMatrix(); }
+  size(); addEventListener("resize", size);
+
+  renderer.setAnimationLoop(t=>{
+    if(!dragging){ grp.rotation.y += vel + 0.004; vel *= 0.965; }        // inertia + slow idle spin
+    idle = t/1000; grp.position.y = BASE_Y + Math.sin(idle*1.55)*0.09;   // floating bob around center
+    renderer.render(scene,cam);
+  });
+}
+initHero().catch(err=>{
+  console.warn("3D hero unavailable:", err);
+  const c = $("heroCanvas");
+  const fb = document.createElement("div");
+  fb.style.cssText = "position:absolute;inset:0;display:flex;align-items:center;justify-content:center;"+
+    "font-size:clamp(80px,18vw,130px);line-height:.62;color:var(--gold-bright);"+
+    "text-shadow:0 0 30px rgba(255,215,90,.5);letter-spacing:-6px;animation:fadeUp .6s both";
+  fb.innerHTML = "<div>⌃<br>⌃<br>⌃</div>";
+  c.replaceWith(fb);
+  document.querySelector(".drag-hint").textContent = "";
+});
+
+/* ---------------- AUTH ------------------------------------------------ */
+$("msBtn").onclick = async ()=>{
+  const {error} = await sb.auth.signInWithOAuth({
+    provider:"azure",
+    options:{ scopes:"openid profile email", redirectTo: location.origin + location.pathname }
+  });
+  if(error) $("loginErr").textContent =
+    "Microsoft sign-in isn't configured yet: " + error.message +
+    " — finish the Azure provider setup in SETUP_GUIDE.md, or use demo mode.";
+};
+
+$("demoBtn").onclick = ()=>{
+  demo = true;
+  me = {id:"demo", display_name:"T. Messick", branch:"army", rank:"SFC / E-7", status:"Active Duty", verified:true, awards:'["Air Assault","Airborne"]'};
+  demoPosts = [
+    {id:"d1", author_id:"u-alvarez", space:"army", content:"0500 ruck along the river trail. Who's in tomorrow? Bring the new guys.", created_at:new Date(Date.now()-7.2e6).toISOString(), profiles:{display_name:"M. Alvarez", rank:"SSG / E-6", verified:true, branch:"army", primary_group:"A Co, 2-7 IN"}, saluteCount:12, mySalute:false},
+    {id:"d2", author_id:"u-okafor", space:"mess_hall", content:"Navy says their coffee is better. The Mess Hall will now decide. Vote below. ⚓ vs 🪖", created_at:new Date(Date.now()-1.8e7).toISOString(), profiles:{display_name:"D. Okafor", rank:"IT2 / E-5", verified:true, branch:"navy", primary_group:"Norfolk NB"}, saluteCount:47, mySalute:true},
+    {id:"d3", author_id:"u-reyes", space:"space_force", content:"After Action: orbital tracking exercise went long but the new console layout cut handoff time in half. Write-up in the unit page.", created_at:new Date(Date.now()-6e7).toISOString(), profiles:{display_name:"K. Reyes", rank:"Sgt / E-4", verified:true, branch:"space_force"}, saluteCount:8, mySalute:false},
+  ];
+  peopleCache = {
+    "u-alvarez":{display_name:"M. Alvarez", rank:"SSG / E-6", verified:true, branch:"army", status:"Active Duty", primary_group:"A Co, 2-7 IN", awards:'["Ranger Tab","Airborne","CIB"]'},
+    "u-okafor":{display_name:"D. Okafor", rank:"IT2 / E-5", verified:true, branch:"navy", status:"Active Duty", primary_group:"Norfolk NB"},
+    "u-reyes":{display_name:"K. Reyes", rank:"Sgt / E-4", verified:true, branch:"space_force", status:"Active Duty"},
+  };
+  demoGroups = [
+    {id:"g-usma", name:"West Point — USMA", gtype:"School", loc_key:"west_point", members:2412, joined:true},
+    {id:"g-a27",  name:"A Co, 2-7 IN", gtype:"Company", loc_key:"fort_liberty", members:96, joined:false},
+    {id:"g-lib",  name:"Fort Liberty", gtype:"Base", loc_key:"fort_liberty", members:1873, joined:false},
+  ];
+  me.primary_group = "West Point — USMA";
+  demoGroupChats["g-usma"] = [
+    {who:"M. Alvarez", mine:false, content:"Reminder: formation moved to 0630 tomorrow.", created_at:new Date(Date.now()-5.4e6).toISOString()},
+  ];
+  following = new Set(["u-alvarez"]); followers = new Set(["u-alvarez","u-okafor"]); // 1 comrade + 1 incoming request
+  demoDms["u-alvarez"] = [{mine:false, content:"You bringing the new guys to the ruck?", created_at:new Date(Date.now()-3.6e6).toISOString()}];
+  enterApp();
+  toast("Demo mode — data is local only");
+};
+
+sb.auth.onAuthStateChange(async (_e, session)=>{
+  if(session && !demo){ await loadMe(session.user); enterApp(); }
+});
+
+async function loadMe(user){
+  let {data} = await sb.from("profiles").select("*").eq("id", user.id).single();
+  if(!data){ // trigger should have created it; fall back
+    const dn = user.user_metadata?.full_name || user.email?.split("@")[0] || "Service Member";
+    ({data} = await sb.from("profiles").insert({id:user.id, display_name:dn}).select().single());
+  }
+  me = data;
+}
+
+// idle timeout: 15 min without interaction ends the session
+let idleTimer;
+function armIdle(){ clearTimeout(idleTimer); idleTimer = setTimeout(async ()=>{
+  if(demo) return; await sb.auth.signOut(); location.reload();
+}, 15*60*1000); }
+["click","keydown","pointermove","scroll"].forEach(ev=>addEventListener(ev, armIdle, {passive:true}));
+
+$("signOut").onclick = async ()=>{ if(!demo) await sb.auth.signOut(); location.reload(); };
+
+/* ---------------- APP SHELL ------------------------------------------ */
+function enterApp(){
+  $("login").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("whoName").textContent = me.display_name + (me.verified ? " ⛨" : "");
+  $("whoRank").textContent = [me.rank, me.branch ? BRANCHES[me.branch].name : "Branch not set"].join(" · ");
+  buildTabs(); armIdle(); refreshFollowSets(); loadMyGroups(); startKeepAlive(); show("formation");
+  // live DMs: incoming messages appear instantly
+  if(!demo && !dmChannel){
+    dmChannel = sb.channel("dm-live")
+      .on("postgres_changes", {event:"INSERT", schema:"public", table:"dms",
+          filter:`recipient_id=eq.${me.id}`}, payload=>{
+        const m = payload.new;
+        if(activeDm===m.sender_id && currentSpace==="dms"){
+          appendBubble({mine:false, content:m.content, created_at:m.created_at});
+        }else{
+          namesFor([m.sender_id]).then(([p])=>toast(`New message from ${p.display_name}`));
+        }
+      })
+      .subscribe();
+  }
+  // live feed: new posts appear without a manual refresh
+  if(!demo && !rtChannel){
+    rtChannel = sb.channel("feed-live")
+      .on("postgres_changes", {event:"INSERT", schema:"public", table:"posts"}, payload=>{
+        const inView = currentSpace==="formation" || payload.new.space===currentSpace;
+        if(inView && payload.new.author_id!==me.id){ loadFeed(); toast("New post in this feed"); }
+      })
+      .subscribe();
+  }
+}
+
+/* ------- NAVIGATION: 5-item bottom bar + contextual chip row -------
+   Sections group the 15 old tabs into 5 destinations:
+     FEED   -> Formation / Mess Hall / branch feeds / Rally Points (chips)
+     UNITS  -> groups & channels
+     COMMS  -> Messages / Comrades / Contacts (chips)
+     ARMORY -> tools & resources
+     YOU    -> profile                                                  */
+const SECTIONS = [
+  {id:"feed",   icon:"\u2302", label:"FEED",   home:()=>lastFeedSpace},
+  {id:"units",  icon:"\u2691", label:"UNITS",  home:()=>"groups"},
+  {id:"comms",  icon:"\u2709", label:"COMMS",  home:()=>lastCommsSpace},
+  {id:"armory", icon:"\u2692", label:"ARMORY", home:()=>"armory"},
+  {id:"you",    icon:"\u26e8", label:"YOU",    home:()=>"profile"},
+];
+const SECTION_OF = {formation:"feed", mess_hall:"feed", rally:"feed",
+  army:"feed", navy:"feed", air_force:"feed", marine_corps:"feed",
+  coast_guard:"feed", space_force:"feed",
+  groups:"units", dms:"comms", friends:"comms", contacts:"comms",
+  armory:"armory", profile:"you"};
+let lastFeedSpace = "formation", lastCommsSpace = "dms";
+
+function buildTabs(){
+  const bar = $("bottomNav"); bar.innerHTML = "";
+  SECTIONS.forEach(s=>{
+    const b = document.createElement("button");
+    b.dataset.sec = s.id;
+    b.innerHTML = `<span class="bi">${s.icon}</span>${s.label}`;
+    b.onclick = ()=>show(s.home());
+    bar.appendChild(b);
+  });
+}
+
+function setChips(section){
+  const tabs = $("tabs"); tabs.innerHTML = "";
+  let chips = [];
+  if(section==="feed")
+    chips = [...SPACES.map(s=>[s.id, s.label]), ["rally","\u2691 Rally Points"]];
+  if(section==="comms")
+    chips = [["dms","Messages"],["friends","Comrades"],["contacts","Contacts"]];
+  chips.forEach(([id,label])=>{
+    const b = document.createElement("button");
+    b.className = "tab"; b.textContent = label; b.dataset.id = id;
+    b.onclick = ()=>show(id);
+    tabs.appendChild(b);
+  });
+  if(!tabs.dataset.wheel){ tabs.dataset.wheel = "1";
+    tabs.addEventListener("wheel", e=>{
+      if(tabs.scrollWidth > tabs.clientWidth){ e.preventDefault(); tabs.scrollLeft += e.deltaY; }
+    }, {passive:false});
+  }
+}
+
+function show(space){
+  currentSpace = space;
+  const sec = SECTION_OF[space] || "feed";
+  if(sec==="feed")  lastFeedSpace  = space;      // returning to a section restores where you were
+  if(sec==="comms") lastCommsSpace = space;
+  document.querySelectorAll("bottombar button").forEach(b=>b.classList.toggle("active", b.dataset.sec===sec));
+  setChips(sec);
+  scrollTo({top:0, behavior:"instant" in window ? "instant" : "auto"});
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active", t.dataset.id===space));
+  const isProfile = space==="profile", isRally = space==="rally",
+        isFriends = space==="friends", isDms = space==="dms",
+        isGroups = space==="groups", isContacts = space==="contacts", isArmory = space==="armory";
+  const offFeed = isProfile || isRally || isFriends || isDms || isGroups || isContacts || isArmory;
+  $("profileView").classList.toggle("hidden", !isProfile);
+  $("rallyView").classList.toggle("hidden", !isRally);
+  $("friendsView").classList.toggle("hidden", !isFriends);
+  $("dmView").classList.toggle("hidden", !isDms);
+  $("groupsView").classList.toggle("hidden", !isGroups);
+  $("contactsView").classList.toggle("hidden", !isContacts);
+  $("armoryView").classList.toggle("hidden", !isArmory);
+  $("feed").classList.toggle("hidden", offFeed);
+  $("searchBox").classList.toggle("hidden", offFeed);
+  $("composerBox").classList.toggle("hidden", offFeed || space==="formation");
+  $("branchBanner").innerHTML = "";
+  $("searchInput").value = "";
+  const animTarget = isProfile?$("profileView"):isRally?$("rallyView"):isFriends?$("friendsView")
+    :isDms?$("dmView"):isGroups?$("groupsView"):isContacts?$("contactsView"):isArmory?$("armoryView"):$("feed");
+  animTarget.classList.remove("view-anim"); void animTarget.offsetWidth; animTarget.classList.add("view-anim");
+  if(isProfile){ renderProfile(); return; }
+  if(isFriends){ loadFriends(); return; }
+  if(isDms){ openConvoList(); return; }
+  if(isGroups){ renderGroups(); return; }
+  if(isContacts){ renderContacts(); return; }
+  if(isArmory){ renderArmory(); return; }
+  if(isRally){
+    $("branchBanner").innerHTML =
+      `<div class="branch-banner glass fade-in" style="border-left-color:var(--gold)">
+         <div class="chevs">⚑</div>
+         <div><h2>RALLY POINTS</h2><p>Meetups, PT groups, unit functions. Post one, RSVP, show up.</p></div>
+       </div>`;
+    loadEvents(); return;
+  }
+  if(BRANCHES[space]){
+    const b = BRANCHES[space];
+    const canPost = me.verified && me.branch===space;
+    $("branchBanner").innerHTML =
+      `<div class="branch-banner glass fade-in" style="border-left-color:var(--${space})">
+         <div class="chevs">⌃⌃⌃</div>
+         <div><h2>${b.name} FEED</h2><p>Est. ${b.est} — ${canPost ? "you're verified to post here" : "verified " + b.name + " members post; everyone can read & reply"}</p></div>
+       </div>`;
+    $("composerBox").classList.toggle("hidden", !canPost);
+  }
+  if(space==="mess_hall"){
+    $("branchBanner").innerHTML =
+      `<div class="branch-banner glass fade-in" style="border-left-color:var(--gold)">
+         <div class="chevs">★</div>
+         <div><h2>THE MESS HALL</h2><p>All forces, one table. Banter encouraged. OPSEC always.</p></div>
+       </div>`;
+  }
+  loadFeed();
+}
+
+/* ---------------- FEED ------------------------------------------------ */
+async function loadFeed(){
+  const feed = $("feed");
+  feed.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+  let rows;
+  if(demo){
+    rows = currentSpace==="formation" ? demoPosts : demoPosts.filter(p=>p.space===currentSpace);
+    rows = rows.map(p=>({...p, replyCount:(demoReplies[p.id]||[]).length}));
+  }else{
+    let q = sb.from("posts")
+      .select("id, author_id, space, content, created_at, profiles!posts_author_id_fkey(display_name, rank, verified, branch), salutes(user_id), replies(id)")
+      .order("created_at",{ascending:false}).limit(50);
+    if(currentSpace!=="formation") q = q.eq("space", currentSpace);
+    const {data, error} = await q;
+    if(error){ feed.innerHTML = `<div class="empty">Couldn't load feed: ${esc(error.message)}</div>`; return; }
+    rows = data.map(r=>({...r, saluteCount:r.salutes.length, mySalute:r.salutes.some(s=>s.user_id===me.id),
+                          replyCount:r.replies.length}));
+  }
+  lastRows = rows;
+  renderFeed(rows);
+}
+
+function renderFeed(rows){
+  const feed = $("feed");
+  if(!rows.length){ feed.innerHTML = '<div class="empty">Nothing posted here yet. Hold the line — or start it.</div>'; return; }
+  feed.innerHTML = "";
+  rows.forEach((p,i)=>{
+    const a = p.profiles;
+    const el = document.createElement("div");
+    el.className = "post spring-item"; el.style.animationDelay = (Math.min(i,10)*55)+"ms"; el.style.borderRadius = "18px";
+    el.innerHTML =
+      `<div class="head">
+         <div class="avatar" data-uid="${p.author_id||""}">${avatarHtml(a)}</div>
+         <div><div class="name" data-uid="${p.author_id||""}">${esc(a.display_name)} ${a.verified?'<span class="badge">⛨</span>':""}${a.primary_group?`<span class="gtag">⚑ ${esc(a.primary_group)}</span>`:""}</div>
+              <div class="meta">${esc(a.rank||"")} · ${ago(p.created_at)}</div></div>
+         <span class="space-chip">${p.space.replace("_"," ")}</span>
+       </div>
+       <div class="body">${esc(p.content)}</div>
+       <div class="actions">
+         <button class="act sal ${p.mySalute?"saluted":""}"><span class="chev">⌃</span> Salute · <span class="n">${p.saluteCount}</span></button>
+         <button class="act rep">↩ Reply · <span class="rn">${p.replyCount}</span></button>
+         ${p.author_id===me.id
+            ? '<button class="act del" style="margin-left:auto">✕ Delete</button>'
+            : (p.author_id && !isFriend(p.author_id)
+               ? `<button class="act fr" style="margin-left:auto">${following.has(p.author_id)?"⏳ Pending":"＋ Comrade"}</button>` : "")}
+       </div>
+       <div class="replies hidden"></div>`;
+    el.querySelector(".sal").onclick = e=>toggleSalute(e.currentTarget, p);
+    el.querySelector(".rep").onclick = ()=>toggleReplies(el, p);
+    el.querySelectorAll("[data-uid]").forEach(t=>{ if(t.dataset.uid)
+      t.addEventListener("click", ()=>openProfileModal(t.dataset.uid, p.profiles)); });
+    const frBtn = el.querySelector(".fr");
+    if(frBtn){ peopleCache[p.author_id] = peopleCache[p.author_id]||p.profiles;
+      frBtn.onclick = async ()=>{
+        if(following.has(p.author_id)){ await unfollow(p.author_id); frBtn.textContent="＋ Comrade"; }
+        else{ await follow(p.author_id); frBtn.textContent = isFriend(p.author_id)?"✓ Comrades":"⏳ Pending";
+              toast(isFriend(p.author_id)?"Comrade added":"Request sent"); }
+      };
+    }
+    const delBtn = el.querySelector(".del");
+    if(delBtn) delBtn.onclick = async ()=>{
+      if(!confirm("Delete this post? This can't be undone.")) return;
+      if(demo){ demoPosts = demoPosts.filter(x=>x.id!==p.id); }
+      else{
+        const {error} = await sb.from("posts").delete().eq("id", p.id);
+        if(error){ toast(error.message); return; }
+      }
+      lastRows = lastRows.filter(x=>x.id!==p.id);
+      el.style.transition = "opacity .25s, transform .25s";
+      el.style.opacity = "0"; el.style.transform = "scale(.97)";
+      setTimeout(()=>{ el.remove(); if(!$("feed").children.length) renderFeed([]); }, 250);
+      toast("Post deleted");
+    };
+    feed.appendChild(el);
+  });
+}
+
+/* client-side search over the loaded feed */
+$("searchInput").addEventListener("input", e=>{
+  const q = e.target.value.toLowerCase().trim();
+  renderFeed(!q ? lastRows : lastRows.filter(p =>
+    p.content.toLowerCase().includes(q) || p.profiles.display_name.toLowerCase().includes(q)));
+});
+
+/* ---------------- REPLIES -------------------------------------------- */
+async function toggleReplies(el, p){
+  const box = el.querySelector(".replies");
+  if(!box.classList.contains("hidden")){ box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  box.innerHTML = '<div class="rmeta" style="padding:6px 0">Loading…</div>';
+  let rows;
+  if(demo){ rows = demoReplies[p.id]||[]; }
+  else{
+    const {data, error} = await sb.from("replies")
+      .select("id, content, created_at, profiles!replies_author_id_fkey(display_name, rank, verified)")
+      .eq("post_id", p.id).order("created_at").limit(100);
+    if(error){ box.innerHTML = `<div class="rmeta">${esc(error.message)}</div>`; return; }
+    rows = data;
+  }
+  box.innerHTML = rows.map(r=>
+    `<div class="reply">
+       <div class="avatar">${initials(r.profiles.display_name)}</div>
+       <div><div class="rmeta"><b style="color:var(--text)">${esc(r.profiles.display_name)}</b>
+            ${r.profiles.verified?'<span class="badge">⛨</span>':""} · ${esc(r.profiles.rank||"")} · ${ago(r.created_at)}</div>
+            <div class="rbody">${esc(r.content)}</div></div>
+     </div>`).join("") +
+    `<div class="reply-compose"><input maxlength="1000" placeholder="Reply…"><button>Send</button></div>`;
+  const input = box.querySelector("input"), send = box.querySelector(".reply-compose button");
+  const submit = async ()=>{
+    const text = input.value.trim(); if(!text) return;
+    if(demo){
+      (demoReplies[p.id] = demoReplies[p.id]||[]).push({id:"r"+Date.now(), content:text, created_at:new Date().toISOString(),
+        profiles:{display_name:me.display_name, rank:me.rank, verified:me.verified}});
+    }else{
+      const {error} = await sb.from("replies").insert({post_id:p.id, author_id:me.id, content:text});
+      if(error){ toast(error.message); return; }
+    }
+    const rn = el.querySelector(".rn"); rn.textContent = +rn.textContent + 1;
+    box.classList.add("hidden"); toggleReplies(el, p);
+  };
+  send.onclick = submit;
+  input.onkeydown = e=>{ if(e.key==="Enter") submit(); };
+  input.focus();
+}
+
+/* ---------------- COMRADES (friending) ------------------------------- */
+const isFriend = id => following.has(id) && followers.has(id);
+
+async function refreshFollowSets(){
+  if(demo) return;
+  const [a,b] = await Promise.all([
+    sb.from("follows").select("followee_id").eq("follower_id", me.id),
+    sb.from("follows").select("follower_id").eq("followee_id", me.id),
+  ]);
+  following = new Set((a.data||[]).map(r=>r.followee_id));
+  followers = new Set((b.data||[]).map(r=>r.follower_id));
+}
+
+async function namesFor(ids){
+  const missing = ids.filter(id=>!peopleCache[id]);
+  if(missing.length && !demo){
+    const {data} = await sb.from("profiles").select("id, display_name, rank, verified").in("id", missing);
+    (data||[]).forEach(p=>peopleCache[p.id]=p);
+  }
+  return ids.map(id=>({id, ...(peopleCache[id]||{display_name:"Member", rank:"", verified:false})}));
+}
+
+async function follow(id){
+  if(demo){ following.add(id); return; }
+  const {error} = await sb.from("follows").insert({follower_id:me.id, followee_id:id});
+  if(error) toast(error.message); else following.add(id);
+}
+async function unfollow(id){
+  if(demo){ following.delete(id); return; }
+  await sb.from("follows").delete().match({follower_id:me.id, followee_id:id});
+  following.delete(id);
+}
+
+function frow(p, actionsHtml){
+  return `<div class="frow fade-in" data-id="${p.id}">
+    <div class="avatar frow-open" style="width:38px;height:38px;font-size:14px">${avatarHtml(p)}</div>
+    <div><div class="fname frow-open">${esc(p.display_name)} ${p.verified?'<span class="badge">⛨</span>':""}${p.primary_group?`<span class="gtag">⚑ ${esc(p.primary_group)}</span>`:""}</div>
+         <div class="fmeta">${esc(p.rank||"")}</div></div>
+    <div class="factions">${actionsHtml}</div></div>`;
+}
+function avatarHtml(p){
+  return p && p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="" onerror="this.remove()">` : initials((p&&p.display_name)||"?");
+}
+document.addEventListener("click", e=>{
+  const t = e.target.closest(".frow-open"); if(!t) return;
+  const row = t.closest(".frow"); if(row && row.dataset.id) openProfileModal(row.dataset.id);
+});
+
+async function loadFriends(){
+  const v = $("friendsView");
+  v.innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  await refreshFollowSets();
+  const reqIds  = [...followers].filter(id=>!following.has(id));
+  const mutIds  = [...following].filter(id=>followers.has(id));
+  const pendIds = [...following].filter(id=>!followers.has(id));
+  const [reqs, muts, pends] = await Promise.all([namesFor(reqIds), namesFor(mutIds), namesFor(pendIds)]);
+  let html = "";
+  if(reqs.length){ html += `<div class="sec-label">REQUESTS — THEY WANT TO CONNECT</div>` +
+    reqs.map(p=>frow(p, `<button class="fb-gold" data-act="accept">Accept</button>`)).join(""); }
+  html += `<div class="sec-label">COMRADES (${muts.length})</div>`;
+  html += muts.length
+    ? muts.map(p=>frow(p, `<button class="fb-gold" data-act="msg">Message</button>
+                           <button class="fb-ghost" data-act="remove">Remove</button>`)).join("")
+    : `<div class="empty">No comrades yet. Hit “＋ Comrade” on someone's post.</div>`;
+  if(pends.length){ html += `<div class="sec-label">PENDING — WAITING ON THEM</div>` +
+    pends.map(p=>frow(p, `<button class="fb-ghost" data-act="cancel">Cancel</button>`)).join(""); }
+  v.innerHTML = html;
+  cascade(v);
+  v.querySelectorAll(".frow button").forEach(btn=>{
+    btn.onclick = async ()=>{
+      const id = btn.closest(".frow").dataset.id, act = btn.dataset.act;
+      if(act==="accept"){ await follow(id); toast("Comrade added"); loadFriends(); }
+      if(act==="remove"||act==="cancel"){ await unfollow(id); loadFriends(); }
+      if(act==="msg"){ show("dms"); openThread(id); }
+    };
+  });
+}
+
+/* ---------------- DIRECT MESSAGES ------------------------------------ */
+async function openConvoList(){
+  activeDm = null;
+  $("threadView").classList.add("hidden");
+  const list = $("convoList");
+  list.classList.remove("hidden");
+  list.innerHTML = '<div class="skel"></div>';
+  await refreshFollowSets();
+  const mutIds = [...following].filter(id=>followers.has(id));
+  const muts = await namesFor(mutIds);
+  list.innerHTML = `<div class="sec-label">SECURE CHANNELS — COMRADES ONLY</div>` +
+    (muts.length
+      ? muts.map(p=>frow(p, `<button class="fb-gold" data-act="open">Open</button>`)).join("")
+      : `<div class="empty">Direct messages unlock between mutual comrades.<br>Add someone from their posts first.</div>`);
+  list.querySelectorAll(".frow button").forEach(btn=>{
+    btn.onclick = ()=>openThread(btn.closest(".frow").dataset.id);
+  });
+}
+
+async function openThread(uid){
+  activeDm = uid;
+  const [p] = await namesFor([uid]);
+  $("convoList").classList.add("hidden");
+  $("threadView").classList.remove("hidden");
+  $("dmName").textContent = p.display_name;
+  $("dmAvatar").textContent = initials(p.display_name);
+  const box = $("chatThread");
+  box.innerHTML = "";
+  let msgs;
+  if(demo){ msgs = (demoDms[uid]||[]).filter(m=>m.created_at>=chatCutoff()); }
+  else{
+    const {data, error} = await sb.from("dms").select("*")
+      .or(`and(sender_id.eq.${me.id},recipient_id.eq.${uid}),and(sender_id.eq.${uid},recipient_id.eq.${me.id})`)
+      .gte("created_at", chatCutoff())          // 24h ephemeral window
+      .order("created_at").limit(200);
+    if(error){ box.innerHTML = `<div class="empty">${esc(error.message)}</div>`; return; }
+    msgs = data.map(m=>({mine:m.sender_id===me.id, content:m.content, created_at:m.created_at}));
+  }
+  msgs.forEach(m=>appendBubble(m));
+  box.scrollTop = box.scrollHeight;
+  $("dmInput").focus();
+}
+
+function appendBubble(m){
+  const box = $("chatThread");
+  const b = document.createElement("div");
+  b.className = "bubble " + (m.mine?"mine":"theirs");
+  b.innerHTML = esc(m.content) + `<div class="bt">${ago(m.created_at)}</div>`;
+  box.appendChild(b);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function sendDm(){
+  const text = $("dmInput").value.trim();
+  if(!text || !activeDm) return;
+  $("dmInput").value = "";
+  const msg = {mine:true, content:text, created_at:new Date().toISOString()};
+  appendBubble(msg);
+  if(demo){
+    (demoDms[activeDm] = demoDms[activeDm]||[]).push(msg);
+    setTimeout(()=>{ if(activeDm){ const r={mine:false, content:"Roger that.", created_at:new Date().toISOString()};
+      demoDms[activeDm].push(r); appendBubble(r); } }, 1200);
+  }else{
+    const {error} = await sb.from("dms").insert({sender_id:me.id, recipient_id:activeDm, content:text});
+    if(error) toast(error.message.includes("policy") ? "You can only message mutual comrades" : error.message);
+  }
+}
+$("dmSend").onclick = sendDm;
+$("dmInput").addEventListener("keydown", e=>{ if(e.key==="Enter") sendDm(); });
+$("dmBack").onclick = openConvoList;
+
+/* ---------------- RALLY POINTS --------------------------------------- */
+async function loadEvents(){
+  const list = $("eventList");
+  list.innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  let rows;
+  if(demo){
+    if(!demoEvents.length) demoEvents = [
+      {id:"e1", title:"0500 Ruck — River Trail", location:"North Gate", starts_at:new Date(Date.now()+86400e3).toISOString(),
+       profiles:{display_name:"M. Alvarez"}, rsvps:7, mine:false},
+      {id:"e2", title:"Transition Workshop: Resume Review", location:"Base Library, Rm 2", starts_at:new Date(Date.now()+3*86400e3).toISOString(),
+       profiles:{display_name:"D. Okafor"}, rsvps:19, mine:true},
+    ];
+    rows = demoEvents;
+  }else{
+    const {data, error} = await sb.from("events")
+      .select("id, title, details, location, starts_at, profiles!events_host_id_fkey(display_name), event_rsvps(user_id)")
+      .gte("starts_at", new Date(Date.now()-86400e3).toISOString())
+      .order("starts_at").limit(50);
+    if(error){ list.innerHTML = `<div class="empty">${esc(error.message)}</div>`; return; }
+    rows = data.map(e=>({...e, rsvps:e.event_rsvps.length, mine:e.event_rsvps.some(r=>r.user_id===me.id)}));
+  }
+  if(!rows.length){ list.innerHTML = '<div class="empty">No upcoming rally points. Post the first one.</div>'; return; }
+  const MOS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+  list.innerHTML = "";
+  rows.forEach(ev=>{
+    const d = new Date(ev.starts_at);
+    const el = document.createElement("div");
+    el.className = "event glass fade-in"; el.style.borderRadius = "18px";
+    el.innerHTML =
+      `<div class="date"><b>${d.getDate()}</b><span>${MOS[d.getMonth()]}</span></div>
+       <div><h3>${esc(ev.title)}</h3>
+         <div class="emeta">${d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})}
+           ${ev.location?` · ${esc(ev.location)}`:""} · hosted by ${esc(ev.profiles.display_name)}</div></div>
+       <div class="rsvp"><button class="${ev.mine?"going":""}">${ev.mine?"✓ Going":"RSVP"} · <span class="c">${ev.rsvps}</span></button></div>`;
+    el.querySelector(".rsvp button").onclick = async e=>{
+      const btn = e.currentTarget, c = btn.querySelector(".c");
+      const going = btn.classList.toggle("going");
+      c.textContent = +c.textContent + (going?1:-1);
+      btn.childNodes[0].textContent = going ? "✓ Going · " : "RSVP · ";
+      if(demo){ ev.mine=going; ev.rsvps=+c.textContent; return; }
+      if(going) await sb.from("event_rsvps").insert({event_id:ev.id, user_id:me.id});
+      else      await sb.from("event_rsvps").delete().match({event_id:ev.id, user_id:me.id});
+    };
+    list.appendChild(el);
+  });
+  cascade(list);
+}
+
+$("evCreate").onclick = async ()=>{
+  const title = $("evTitle").value.trim(), when = $("evWhen").value, where = $("evWhere").value.trim();
+  if(!title || !when){ toast("Give it a title and a date/time"); return; }
+  if(demo){
+    demoEvents.unshift({id:"e"+Date.now(), title, location:where, starts_at:new Date(when).toISOString(),
+      profiles:{display_name:me.display_name}, rsvps:1, mine:true});
+  }else{
+    const {error} = await sb.from("events").insert({host_id:me.id, title, location:where, starts_at:new Date(when).toISOString()});
+    if(error){ toast(error.message); return; }
+  }
+  $("evTitle").value = $("evWhen").value = $("evWhere").value = "";
+  toast("Rally point posted"); loadEvents();
+};
+
+async function toggleSalute(btn, p){
+  const n = btn.querySelector(".n");
+  const on = btn.classList.toggle("saluted");
+  n.textContent = +n.textContent + (on?1:-1);
+  n.style.display = "inline-block";
+  n.style.animation = "none"; void n.offsetWidth;
+  n.style.animation = "stamp .35s cubic-bezier(.34,1.56,.64,1)";
+  if(demo){ p.mySalute=on; p.saluteCount=+n.textContent; return; }
+  if(on) await sb.from("salutes").insert({post_id:p.id, user_id:me.id});
+  else   await sb.from("salutes").delete().match({post_id:p.id, user_id:me.id});
+}
+
+$("composeText").addEventListener("input", e=>$("charCount").textContent = e.target.value.length + " / 2000");
+$("postBtn").onclick = async ()=>{
+  const text = $("composeText").value.trim();
+  if(!text) return;
+  if(demo){
+    demoPosts.unshift({id:"d"+Date.now(), author_id:me.id, space:currentSpace, content:text, created_at:new Date().toISOString(),
+      profiles:{display_name:me.display_name, rank:me.rank, verified:me.verified, branch:me.branch}, saluteCount:0, mySalute:false});
+  }else{
+    const {error} = await sb.from("posts").insert({author_id:me.id, space:currentSpace, content:text});
+    if(error){ toast(error.message.includes("policy") ? "Posting here requires verified membership in this branch" : error.message); return; }
+  }
+  $("composeText").value=""; $("charCount").textContent="0 / 2000";
+  toast("Posted. Carry on."); loadFeed();
+};
+
+/* ---------------- PROFILE -------------------------------------------- */
+async function renderProfile(){
+  $("pAvatar").innerHTML = avatarHtml(me);
+  const bSel = $("fBanner");
+  const custom = me.banner && me.banner.startsWith("data:");
+  bSel.innerHTML = '<option value="">None</option><option value="branch">My branch colors</option>' +
+    myGroups.map(g=>`<option value="group:${esc(g.name)}">⚑ ${esc(g.name)}</option>`).join("") +
+    (custom ? '<option value="__custom">📷 Custom photo</option>' : '');
+  bSel.value = custom ? "__custom" : (me.banner||"");
+  $("fAvatar").value = (me.avatar_url||"").startsWith("data:") ? "" : (me.avatar_url||"");
+  editAwards = parseAwards(me.awards);
+  renderAwardEditor();
+  refreshNotifStatus();
+  applyBanner($("pBanner"), $("pBannerLabel"), me);
+  const pb = $("pBanner");
+  if(!pb.querySelector(".bplus")){ const plus = document.createElement("span"); plus.className="bplus"; plus.textContent="＋"; pb.appendChild(plus); }
+  if(pb.style.display==="none"){                    // no banner set: keep the strip as a tap target
+    pb.style.display=""; pb.classList.add("empty");
+    $("pBannerLabel").textContent = "TAP TO ADD BANNER";
+  }
+  $("pName").innerHTML = esc(me.display_name) + (me.verified?' <span class="badge">⛨ VERIFIED</span>':"");
+  $("pSub").textContent = [me.rank, me.branch?BRANCHES[me.branch].name:"No branch set", me.status].join(" · ");
+  $("fName").value = me.display_name; $("fBranch").value = me.branch||""; $("fRank").value = me.rank||""; $("fStatus").value = me.status;
+  $("stStatus").textContent = me.status.split(" ")[0];
+  if(!demo){
+    const [{count:pc},{data:sal}] = await Promise.all([
+      sb.from("posts").select("id",{count:"exact",head:true}).eq("author_id",me.id),
+      sb.from("posts").select("salutes(user_id)").eq("author_id",me.id)
+    ]);
+    countUp($("stPosts"), pc??0);
+    countUp($("stSalutes"), (sal||[]).reduce((a,r)=>a+r.salutes.length,0));
+  } else { countUp($("stPosts"), 3); countUp($("stSalutes"), 67); }
+}
+
+$("saveProfile").onclick = async ()=>{
+  const upd = {display_name:$("fName").value.trim()||me.display_name, branch:$("fBranch").value||null,
+               rank:$("fRank").value.trim()||"E-1", status:$("fStatus").value,
+               avatar_url:($("fAvatar").value.trim() || ((me.avatar_url||"").startsWith("data:") ? me.avatar_url : null)),
+               banner:($("fBanner").value==="__custom" ? me.banner : ($("fBanner").value||null)),
+               awards:(editAwards.length ? JSON.stringify(editAwards) : null)};
+  if(demo){ Object.assign(me,upd); }
+  else{
+    let {data,error} = await sb.from("profiles").update(upd).eq("id",me.id).select().single();
+    if(error && /column|avatar_url|banner|awards/i.test(error.message)){
+      const core = {display_name:upd.display_name, branch:upd.branch, rank:upd.rank, status:upd.status};
+      ({data,error} = await sb.from("profiles").update(core).eq("id",me.id).select().single());
+      if(!error){ data = {...data, avatar_url:upd.avatar_url, banner:upd.banner, awards:upd.awards};
+        toast("Saved — run the SQL migration to persist avatar & banner"); }
+    }
+    if(error){ toast(error.message); return; }
+    me = data;
+  }
+  $("whoName").textContent = me.display_name + (me.verified?" ⛨":"");
+  $("whoRank").textContent = [me.rank, me.branch?BRANCHES[me.branch].name:"Branch not set"].join(" · ");
+  toast("Profile updated"); renderProfile();
+};
+
+/* =====================================================================
+   NEW SYSTEMS — Units & Groups · Contacts · The Armory · Weather ·
+   Profile modal · Keep-alive
+   ---------------------------------------------------------------------
+   SQL MIGRATION (run once in Supabase SQL editor to go live; every
+   feature degrades gracefully to demo/local behavior until you do):
+
+   create table if not exists groups(
+     id uuid primary key default gen_random_uuid(),
+     name text not null check(char_length(name)<=60),
+     gtype text, loc_key text,
+     owner_id uuid references profiles(id),
+     created_at timestamptz default now());
+   create table if not exists group_members(
+     group_id uuid references groups(id) on delete cascade,
+     user_id uuid references profiles(id) on delete cascade,
+     joined_at timestamptz default now(),
+     primary key(group_id, user_id));
+   create table if not exists group_messages(
+     id bigint generated always as identity primary key,
+     group_id uuid references groups(id) on delete cascade,
+     sender_id uuid references profiles(id),
+     content text not null check(char_length(content)<=2000),
+     created_at timestamptz default now());
+   alter table profiles
+     add column if not exists avatar_url text,
+     add column if not exists banner text,
+     add column if not exists primary_group text,
+     add column if not exists awards text;
+
+   alter table groups enable row level security;
+   alter table group_members enable row level security;
+   alter table group_messages enable row level security;
+   create policy "groups readable" on groups for select using (true);
+   create policy "auth create groups" on groups for insert with check (auth.uid()=owner_id);
+   create policy "members readable" on group_members for select using (true);
+   create policy "join self" on group_members for insert with check (auth.uid()=user_id);
+   create policy "leave self" on group_members for delete using (auth.uid()=user_id);
+   create policy "member reads chat" on group_messages for select using (
+     exists(select 1 from group_members m where m.group_id=group_messages.group_id and m.user_id=auth.uid()));
+   create policy "member writes chat" on group_messages for insert with check (
+     sender_id=auth.uid() and
+     exists(select 1 from group_members m where m.group_id=group_messages.group_id and m.user_id=auth.uid()));
+   alter publication supabase_realtime add table group_messages;
+
+   -- PUSH SUBSCRIPTIONS (see PUSH-SETUP.md for VAPID + edge function):
+   create table if not exists push_subscriptions(
+     endpoint text primary key,
+     user_id uuid references profiles(id) on delete cascade,
+     sub jsonb not null,
+     created_at timestamptz default now());
+   alter table push_subscriptions enable row level security;
+   create policy "own subs" on push_subscriptions
+     for all using (auth.uid()=user_id) with check (auth.uid()=user_id);
+
+   -- EPHEMERAL CHATS: server-side sweep, runs hourly, deletes chats >24h old.
+   -- pg_cron is available on Supabase (Database > Extensions > enable pg_cron first).
+   create extension if not exists pg_cron;
+   select cron.schedule('purge-dms',        '15 * * * *',
+     $$delete from dms            where created_at < now() - interval '24 hours'$$);
+   select cron.schedule('purge-group-chat', '20 * * * *',
+     $$delete from group_messages where created_at < now() - interval '24 hours'$$);
+   -- to undo later: select cron.unschedule('purge-dms'); select cron.unschedule('purge-group-chat');
+
+   KEEP-ALIVE (server side — the in-app ping below only helps while the
+   tab is open; add this GitHub Action so the project NEVER pauses):
+   .github/workflows/keepalive.yml
+   ---------------------------------------------------------------
+   name: supabase-keepalive
+   on:
+     schedule: [{cron: "0 9 * * 1,4"}]   # Mondays & Thursdays (never 7 idle days)
+     workflow_dispatch:
+   jobs:
+     ping:
+       runs-on: ubuntu-latest
+       steps:
+         - run: |
+             curl -s "${{ secrets.SUPABASE_URL }}/rest/v1/profiles?select=id&limit=1" \
+               -H "apikey: ${{ secrets.SUPABASE_KEY }}" > /dev/null
+   ---------------------------------------------------------------
+   ===================================================================== */
+
+let demoGroups = [], demoGroupChats = {}, myGroups = [], activeGroup = null, gcChannel = null;
+let groupsTablesMissing = false;
+
+/* ---------------- KEEP-ALIVE ----------------------------------------- */
+let kaTimer = null;
+function startKeepAlive(){
+  if(demo || kaTimer) return;
+  const ping = () => sb.from("profiles").select("id",{head:true,count:"exact"}).limit(1).then(()=>{});
+  ping(); kaTimer = setInterval(ping, 10*60*1000);   // heartbeat while the tab is open
+}
+
+
+/* ---------------- CONTACT DIRECTORY ----------------------------------- */
+/* National numbers below are the well-published ones. Post-specific desks
+   ship as tap-to-add so nobody gets a wrong number in an emergency —
+   set them once and they persist on the device. Verify with your unit. */
+const CONTACT_BOOK = {
+  _universal: {
+    label:"Always available — every member sees these",
+    contacts:[
+      {key:"emg",  name:"Emergency", note:"Life-threatening situations", num:"911", urgent:true},
+      {key:"vcl",  name:"Veterans / Military Crisis Line", note:"24/7 · call 988 then press 1 · or text 838255", num:"988", urgent:true},
+      {key:"mos",  name:"Military OneSource", note:"24/7 counseling, finances, relocation help", num:"1-800-342-9647"},
+      {key:"safe", name:"DoD Safe Helpline", note:"Confidential sexual-assault support", num:"1-877-995-5247"},
+    ],
+    links:[]
+  },
+  west_point:{
+    label:"West Point / USMA",
+    contacts:[
+      {key:"cgr", name:"Central Guard Room (CGR)", note:"24/7 cadet accountability & duty desk", num:null},
+      {key:"mp",  name:"Military Police Desk", note:"Non-emergency law enforcement on post", num:null},
+      {key:"kach",name:"Keller Army Community Hospital", note:"Appointments & advice line", num:null},
+      {key:"chap",name:"Chaplain / SHARP Duty Phone", note:"Confidential support", num:null},
+    ],
+    links:[
+      {name:"westpoint.edu", url:"https://www.westpoint.edu"},
+      {name:"Army A–Z Services", url:"https://www.army.mil"},
+    ]
+  },
+  fort_liberty:{
+    label:"Fort Liberty",
+    contacts:[
+      {key:"mp",   name:"Military Police Desk", note:"Non-emergency law enforcement on post", num:null},
+      {key:"wamc", name:"Womack Army Medical Center", note:"Appointment line", num:null},
+      {key:"staffduty", name:"Installation Staff Duty", note:"After-hours accountability", num:null},
+    ],
+    links:[
+      {name:"Fort Liberty Home", url:"https://home.army.mil/liberty"},
+    ]
+  },
+  norfolk:{
+    label:"Naval Station Norfolk",
+    contacts:[
+      {key:"quarterdeck", name:"Base Quarterdeck", note:"24/7 duty desk", num:null},
+      {key:"security",    name:"Base Security (non-emergency)", note:"", num:null},
+    ],
+    links:[{name:"CNIC Norfolk", url:"https://www.cnic.navy.mil"}]
+  },
+};
+const LOC_OPTIONS = [["","No linked location"],["west_point","West Point / USMA"],
+  ["fort_liberty","Fort Liberty"],["norfolk","NS Norfolk"]];
+
+const localNum = key => { try{ return localStorage.getItem("outranked_num_"+key); }catch{ return null; } };
+const setLocalNum = (key,val) => { try{ localStorage.setItem("outranked_num_"+key,val); }catch{} };
+
+function contactRow(c, locKey){
+  const num = c.num || localNum(locKey+"_"+c.key);
+  const tel = num ? `<a href="tel:${num.replace(/[^0-9+]/g,"")}">${esc(num)}</a>`
+                  : `<button data-addnum="${locKey}_${c.key}">＋ add number</button>`;
+  return `<div class="crow fade-in ${c.urgent?"urgent":""}">
+    <div class="cicon">${c.urgent?"⚠":"☎"}</div>
+    <div><div class="cname">${esc(c.name)}</div>${c.note?`<div class="cnote">${esc(c.note)}</div>`:""}</div>
+    <div class="cnum">${tel}</div></div>`;
+}
+
+function renderContacts(){
+  const v = $("contactsView");
+  const myLocs = [...new Set(myGroups.map(g=>g.loc_key).filter(k=>k && CONTACT_BOOK[k]))];
+  let html = `<div class="branch-banner glass fade-in" style="border-left-color:var(--gold)">
+      <div class="chevs">☎</div>
+      <div><h2>CONTACTS</h2><p>National lifelines plus the desks for every post you've joined in Units.</p></div></div>`;
+  html += `<div class="sec-label">${CONTACT_BOOK._universal.label.toUpperCase()}</div>`;
+  html += CONTACT_BOOK._universal.contacts.map(c=>contactRow(c,"_universal")).join("");
+  if(!myLocs.length){
+    html += `<div class="empty">Join a unit with a linked location — its contact sheet and local resources drop in here automatically.</div>`;
+  }
+  myLocs.forEach(k=>{
+    const b = CONTACT_BOOK[k];
+    html += `<div class="sec-label">${esc(b.label.toUpperCase())}</div>`;
+    html += b.contacts.map(c=>contactRow(c,k)).join("");
+    if(b.links.length) html += `<div class="linkrow">` +
+      b.links.map(l=>`<a href="${l.url}" target="_blank" rel="noopener">↗ ${esc(l.name)}</a>`).join("") + `</div>`;
+  });
+  html += `<div class="note" style="margin-top:14px">Post-specific numbers are set by you and saved on this device —
+    verify them with your chain of command before you need them.</div>`;
+  v.innerHTML = html;
+  cascade(v);
+  v.querySelectorAll("[data-addnum]").forEach(b=>{
+    b.onclick = ()=>{
+      const val = prompt("Enter the phone number for this desk (verify locally first):");
+      if(val && val.trim()){ setLocalNum(b.dataset.addnum, val.trim()); renderContacts(); }
+    };
+  });
+}
+
+/* ---------------- UNITS & GROUPS -------------------------------------- */
+async function loadMyGroups(){
+  if(demo){ myGroups = demoGroups.filter(g=>g.joined); return; }
+  try{
+    const {data, error} = await sb.from("group_members")
+      .select("groups(id, name, gtype, loc_key)").eq("user_id", me.id);
+    if(error) throw error;
+    myGroups = (data||[]).map(r=>r.groups).filter(Boolean);
+  }catch(e){ groupsTablesMissing = true; myGroups = []; }
+}
+
+async function renderGroups(){
+  $("groupThread").classList.add("hidden");
+  $("groupList").classList.remove("hidden");
+  document.querySelector("#groupsView .gform").classList.remove("hidden");
+  const sel = $("gLoc");
+  sel.innerHTML = LOC_OPTIONS.map(([v,l])=>`<option value="${v}">${l}</option>`).join("");
+  const list = $("groupList");
+  list.innerHTML = '<div class="skel"></div><div class="skel"></div>';
+  let rows;
+  if(demo){ rows = demoGroups; }
+  else{
+    try{
+      const [{data:gs, error:e1},{data:mine, error:e2}] = await Promise.all([
+        sb.from("groups").select("id, name, gtype, loc_key, group_members(user_id)").order("created_at",{ascending:false}).limit(100),
+        sb.from("group_members").select("group_id").eq("user_id", me.id)
+      ]);
+      if(e1||e2) throw (e1||e2);
+      const mineSet = new Set((mine||[]).map(r=>r.group_id));
+      rows = (gs||[]).map(g=>({...g, members:g.group_members.length, joined:mineSet.has(g.id)}));
+    }catch(e){
+      groupsTablesMissing = true;
+      list.innerHTML = `<div class="empty">Groups aren't provisioned on the backend yet —
+        run the SQL migration at the top of this file's script, then reload.<br><br>
+        (Demo mode shows the full experience.)</div>`;
+      return;
+    }
+  }
+  if(!rows.length){ list.innerHTML = '<div class="empty">No elements stood up yet. Create the first one above.</div>'; return; }
+  const ICONS = {Squad:"▲", Platoon:"◆", Company:"⚑", Battalion:"✪", School:"🎓", Base:"🏛", Other:"◈"};
+  list.innerHTML = rows.map(g=>`
+    <div class="gcard fade-in" data-gid="${g.id}">
+      <div class="gicon">${ICONS[g.gtype]||"⚑"}</div>
+      <div><h3>${esc(g.name)}<span class="echelon">${esc(g.gtype||"UNIT")}</span></h3>
+        <div class="gmeta">${g.members} member${g.members===1?"":"s"}${g.loc_key&&CONTACT_BOOK[g.loc_key]?` · 📍 ${esc(CONTACT_BOOK[g.loc_key].label)}`:""}</div></div>
+      <div class="gact">${g.joined
+        ? `<button class="fb-gold" data-act="open">Channel</button><button class="fb-ghost" data-act="leave">Leave</button>`
+        : `<button class="fb-gold" data-act="join">Join</button>`}</div>
+    </div>`).join("");
+  cascade(list);
+  list.querySelectorAll(".gcard button").forEach(btn=>{
+    btn.onclick = async ()=>{
+      const gid = btn.closest(".gcard").dataset.gid, act = btn.dataset.act;
+      const g = rows.find(x=>x.id===gid);
+      if(act==="join"){
+        if(demo){ g.joined=true; g.members++; }
+        else{ const {error} = await sb.from("group_members").insert({group_id:gid, user_id:me.id});
+              if(error){ toast(error.message); return; } }
+        await syncPrimaryGroup(g.name, true);
+        toast(`Joined ${g.name} — tag added under your name`); await loadMyGroups(); renderGroups();
+      }
+      if(act==="leave"){
+        if(!confirm(`Leave ${g.name}?`)) return;
+        if(demo){ g.joined=false; g.members--; }
+        else await sb.from("group_members").delete().match({group_id:gid, user_id:me.id});
+        await syncPrimaryGroup(g.name, false);
+        toast("Left the element"); await loadMyGroups(); renderGroups();
+      }
+      if(act==="open") openGroupChannel(g);
+    };
+  });
+}
+
+/* first group you join becomes the tag under your name; leaving it promotes the next */
+async function syncPrimaryGroup(name, joining){
+  if(joining && !me.primary_group) me.primary_group = name;
+  if(!joining && me.primary_group===name){
+    const rest = myGroups.filter(g=>g.name!==name);
+    me.primary_group = rest.length ? rest[0].name : null;
+  }
+  if(!demo){
+    try{ await sb.from("profiles").update({primary_group:me.primary_group}).eq("id",me.id); }catch{}
+  }
+}
+
+async function openGroupChannel(g){
+  activeGroup = g;
+  document.querySelector("#groupsView .gform").classList.add("hidden");
+  $("groupList").classList.add("hidden");
+  $("groupThread").classList.remove("hidden");
+  $("gcTitle").textContent = g.name;
+  $("gcSub").textContent = `${g.gtype||"Unit"} channel · members only · messages clear after ${CHAT_TTL_H}h`;
+  const box = $("gcThread"); box.innerHTML = "";
+  let msgs;
+  if(demo){ msgs = (demoGroupChats[g.id]||[]).filter(m=>m.created_at>=chatCutoff()); }
+  else{
+    const {data, error} = await sb.from("group_messages")
+      .select("content, created_at, sender_id, profiles!group_messages_sender_id_fkey(display_name)")
+      .eq("group_id", g.id)
+      .gte("created_at", chatCutoff())          // 24h ephemeral window
+      .order("created_at").limit(200);
+    if(error){ box.innerHTML = `<div class="empty">${esc(error.message)}</div>`; return; }
+    msgs = data.map(m=>({mine:m.sender_id===me.id, who:m.profiles?.display_name||"Member",
+                         content:m.content, created_at:m.created_at}));
+    if(gcChannel) sb.removeChannel(gcChannel);
+    gcChannel = sb.channel("gc-"+g.id)
+      .on("postgres_changes", {event:"INSERT", schema:"public", table:"group_messages",
+          filter:`group_id=eq.${g.id}`}, payload=>{
+        const m = payload.new;
+        if(m.sender_id!==me.id)
+          namesFor([m.sender_id]).then(([p])=>appendGroupBubble({mine:false, who:p.display_name, content:m.content, created_at:m.created_at}));
+      }).subscribe();
+  }
+  if(!msgs.length) box.innerHTML = '<div class="empty">Quiet net. Break squelch.</div>';
+  msgs.forEach(appendGroupBubble);
+  $("gcInput").focus();
+}
+
+function appendGroupBubble(m){
+  const box = $("gcThread");
+  const empty = box.querySelector(".empty"); if(empty) empty.remove();
+  const b = document.createElement("div");
+  b.className = "bubble " + (m.mine?"mine":"theirs");
+  b.innerHTML = (m.mine?"":`<div class="bwho">${esc(m.who||"Member")}</div>`) +
+    esc(m.content) + `<div class="bt">${ago(m.created_at)}</div>`;
+  box.appendChild(b); box.scrollTop = box.scrollHeight;
+}
+
+async function sendGroupMsg(){
+  const text = $("gcInput").value.trim();
+  if(!text || !activeGroup) return;
+  $("gcInput").value = "";
+  appendGroupBubble({mine:true, content:text, created_at:new Date().toISOString()});
+  if(demo){
+    (demoGroupChats[activeGroup.id] = demoGroupChats[activeGroup.id]||[])
+      .push({mine:true, content:text, created_at:new Date().toISOString()});
+  }else{
+    const {error} = await sb.from("group_messages")
+      .insert({group_id:activeGroup.id, sender_id:me.id, content:text});
+    if(error) toast(/policy/i.test(error.message) ? "Members only — join this element first" : error.message);
+  }
+}
+$("gcSend").onclick = sendGroupMsg;
+$("gcInput").addEventListener("keydown", e=>{ if(e.key==="Enter") sendGroupMsg(); });
+$("gBack").onclick = ()=>{ if(gcChannel && !demo){ sb.removeChannel(gcChannel); gcChannel=null; } renderGroups(); };
+
+$("gCreate").onclick = async ()=>{
+  const name = $("gName").value.trim(), gtype = $("gType").value, loc = $("gLoc").value||null;
+  if(!name){ toast("Name the element first"); return; }
+  if(demo){
+    const g = {id:"g"+Date.now(), name, gtype, loc_key:loc, members:1, joined:true};
+    demoGroups.unshift(g);
+  }else{
+    const {data, error} = await sb.from("groups")
+      .insert({name, gtype, loc_key:loc, owner_id:me.id}).select().single();
+    if(error){ toast(groupsTablesMissing ? "Run the SQL migration first" : error.message); return; }
+    await sb.from("group_members").insert({group_id:data.id, user_id:me.id});
+  }
+  await syncPrimaryGroup(name, true);
+  $("gName").value = "";
+  toast("Element stood up — you're in");
+  await loadMyGroups(); renderGroups();
+};
+
+/* ---------------- THE ARMORY ------------------------------------------ */
+const REGS = [
+  {n:"AR 670-1",   d:"Wear and appearance of Army uniforms and insignia", t:"Uniforms"},
+  {n:"AR 600-20",  d:"Army command policy — EO, SHARP, corrective training", t:"Policy"},
+  {n:"AR 600-8-10",d:"Leaves and passes", t:"Leave"},
+  {n:"AR 600-8-19",d:"Enlisted promotions and reductions", t:"Promotions"},
+  {n:"AR 623-3",   d:"Evaluation reporting system — NCOERs / OERs", t:"Evals"},
+  {n:"AR 350-1",   d:"Army training and leader development", t:"Training"},
+  {n:"FM 7-22",    d:"Holistic Health and Fitness (H2F)", t:"Fitness"},
+  {n:"ADP 6-22",   d:"Army leadership and the profession", t:"Leadership"},
+  {n:"AR 601-280", d:"Army retention program", t:"Retention"},
+  {n:"AR 735-5",   d:"Property accountability — FLIPLs", t:"Supply"},
+  {n:"TC 3-21.5",  d:"Drill and ceremonies", t:"D&C"},
+  {n:"AR 27-10",   d:"Military justice — Article 15s, courts-martial", t:"Legal"},
+  {n:"DA PAM 670-1",d:"Guide to wear of uniforms (companion to AR 670-1)", t:"Uniforms"},
+];
+const NEWS = [
+  {name:"Stars and Stripes", url:"https://www.stripes.com", d:"Independent DoD-authorized news"},
+  {name:"Military.com", url:"https://www.military.com", d:"Benefits, pay, and career news"},
+  {name:"Military Times", url:"https://www.militarytimes.com", d:"Service-wide coverage"},
+  {name:"Army Times", url:"https://www.armytimes.com", d:"Army-specific reporting"},
+  {name:"Defense News", url:"https://www.defensenews.com", d:"Defense industry & policy"},
+  {name:"Task & Purpose", url:"https://taskandpurpose.com", d:"Culture and analysis"},
+  {name:"War on the Rocks", url:"https://warontherocks.com", d:"Strategy and geopolitics"},
+];
+const ACFT_EVENTS = [["MDL","3-Rep Max Deadlift"],["SPT","Standing Power Throw"],["HRP","Hand-Release Push-Up"],
+  ["SDC","Sprint-Drag-Carry"],["PLK","Plank"],["2MR","Two-Mile Run"]];
+
+function renderArmory(){
+  $("armoryTool").classList.add("hidden");
+  const home = $("armoryHome");
+  home.classList.remove("hidden");
+  const myLocs = [...new Set(myGroups.map(g=>g.loc_key).filter(k=>k && CONTACT_BOOK[k]))];
+  home.innerHTML = `
+    <div class="branch-banner glass fade-in" style="border-left-color:var(--gold)">
+      <div class="chevs">⚒</div>
+      <div><h2>THE ARMORY</h2><p>Tools and references. Draw what you need, return it serviceable.</p></div></div>
+    <div class="rgrid">
+      <button class="rcard fade-in" data-tool="acft"><div class="ricon">🏋</div><h3>ACFT Tracker</h3><p>Log all six events, get your total and GO/NO-GO, watch the trend.</p></button>
+      <button class="rcard fade-in" data-tool="regs"><div class="ricon">📖</div><h3>Reg Wizard</h3><p>The regs people actually cite, searchable, linked to Army Pubs.</p></button>
+      <button class="rcard fade-in" data-tool="cover"><div class="ricon">📄</div><h3>Cover Sheet Generator</h3><p>Clean printable cover pages for packets and memos.</p></button>
+      <button class="rcard fade-in" data-tool="news"><div class="ricon">📰</div><h3>Situation Room</h3><p>Straight lines to the military news outlets worth reading.</p></button>
+    </div>
+    ${myLocs.length ? `<div class="sec-label">POST RESOURCES — FROM YOUR UNITS</div><div class="linkrow">` +
+      myLocs.flatMap(k=>CONTACT_BOOK[k].links.map(l=>`<a href="${l.url}" target="_blank" rel="noopener">↗ ${esc(CONTACT_BOOK[k].label)}: ${esc(l.name)}</a>`)).join("") + `</div>`
+    : `<div class="note">Join a unit with a linked location in <b>Units</b> and its post resources will rack here.</div>`}`;
+  cascade(home.querySelector(".rgrid"));
+  home.querySelectorAll("[data-tool]").forEach(b=> b.onclick = ()=>{
+    /* detail grows out of the tapped card's own position */
+    const t = $("armoryTool");
+    t.style.transformOrigin = (b.offsetLeft + b.offsetWidth/2) + "px " + (b.offsetTop + b.offsetHeight/2) + "px";
+    openTool(b.dataset.tool);
+  });
+}
+
+function openTool(tool){
+  $("armoryHome").classList.add("hidden");
+  const t = $("armoryTool");
+  t.classList.remove("hidden");
+  t.classList.remove("expand-in"); void t.offsetWidth; t.classList.add("expand-in");
+  if(tool==="acft") return renderAcft(t);
+  if(tool==="regs") return renderRegs(t);
+  if(tool==="cover") return renderCover(t);
+  if(tool==="news") return renderNews(t);
+}
+
+/* --- ACFT tracker (points from your scorecard; history saved on device) */
+const acftKey = ()=> "outranked_acft_" + (me?me.id:"anon");
+const acftLoad = ()=>{ try{ return JSON.parse(localStorage.getItem(acftKey())||"[]"); }catch{ return []; } };
+const acftSave = h =>{ try{ localStorage.setItem(acftKey(), JSON.stringify(h.slice(0,24))); }catch{} };
+
+function renderAcft(t){
+  const hist = acftLoad();
+  t.innerHTML = `
+    <button class="rback">‹ The Armory</button>
+    <div class="rpanel glass">
+      <h3>ACFT TRACKER</h3>
+      <div class="rsub">Enter the <b>points</b> per event from your scorecard (0–100). 60 per event to pass, 360 total.</div>
+      <div class="acft-grid">${ACFT_EVENTS.map(([k,label])=>`
+        <div class="acft-ev"><label title="${label}">${k}</label>
+        <input type="number" min="0" max="100" inputmode="numeric" data-ev="${k}" placeholder="—"></div>`).join("")}
+      </div>
+      <div class="acft-total"><b id="acftTotal">0</b><span style="color:var(--muted);font-size:12px">/ 600</span>
+        <span class="verdict" id="acftVerdict"></span></div>
+      <button class="btn-gold" style="padding:10px 24px;font-size:13.5px" id="acftSaveBtn">Log This Test</button>
+      <div class="sec-label" style="margin-top:20px">HISTORY — THIS DEVICE</div>
+      <div id="acftHist">${hist.length ? "" : '<div class="empty" style="padding:16px 0">No tests logged yet.</div>'}</div>
+      <div class="note">Your limiting event is flagged red as you type — that's the one to train.</div>
+    </div>`;
+  t.querySelector(".rback").onclick = renderArmory;
+  const inputs = [...t.querySelectorAll("[data-ev]")];
+  const totalEl = t.querySelector("#acftTotal"), verdEl = t.querySelector("#acftVerdict");
+  function recalc(){
+    let total = 0, allIn = true, pass = true;
+    inputs.forEach(i=>{
+      const v = i.value==="" ? null : Math.max(0, Math.min(100, +i.value));
+      if(v===null){ allIn=false; i.classList.remove("fail"); return; }
+      total += v; i.classList.toggle("fail", v<60); if(v<60) pass=false;
+    });
+    totalEl.textContent = total;
+    verdEl.textContent = !allIn ? "" : (pass && total>=360 ? "GO" : "NO-GO");
+    verdEl.className = "verdict " + (pass && total>=360 ? "go":"nogo");
+    return {total, allIn, pass};
+  }
+  inputs.forEach(i=> i.addEventListener("input", recalc));
+  function drawHist(){
+    const h = acftLoad();
+    t.querySelector("#acftHist").innerHTML = h.length ? h.map(e=>`
+      <div class="hist-row"><span class="hdate">${new Date(e.date).toLocaleDateString([],{month:"short",day:"numeric"})}</span>
+        <span class="hbar"><i style="width:${Math.min(100, e.total/6)}%"></i></span>
+        <span class="htot">${e.total}${e.pass?"":" ✕"}</span></div>`).join("")
+      : '<div class="empty" style="padding:16px 0">No tests logged yet.</div>';
+  }
+  drawHist();
+  t.querySelector("#acftSaveBtn").onclick = ()=>{
+    const r = recalc();
+    if(!r.allIn){ toast("Enter all six events first"); return; }
+    const h = acftLoad();
+    h.unshift({date:Date.now(), scores:inputs.map(i=>+i.value), total:r.total, pass:r.pass && r.total>=360});
+    acftSave(h); drawHist(); toast(r.pass && r.total>=360 ? "Logged — GO" : "Logged — train the red events");
+  };
+}
+
+/* --- Reg Wizard */
+function renderRegs(t){
+  t.innerHTML = `
+    <button class="rback">‹ The Armory</button>
+    <div class="rpanel glass">
+      <h3>REG WIZARD</h3>
+      <div class="rsub">Search by number, topic, or keyword. Full texts live on
+        <a href="https://armypubs.army.mil" target="_blank" rel="noopener" style="color:var(--gold-bright)">armypubs.army.mil</a>.</div>
+      <div class="searchbar" style="background:rgba(20,20,26,.6);border:1px solid rgba(212,175,55,.3);border-radius:12px">
+        <span class="icon">⌕</span><input id="regSearch" placeholder="e.g. leave · promotions · 670-1 · SHARP…"></div>
+      <div id="regList"></div>
+    </div>`;
+  t.querySelector(".rback").onclick = renderArmory;
+  const list = t.querySelector("#regList");
+  function draw(q){
+    const rows = !q ? REGS : REGS.filter(r=> (r.n+" "+r.d+" "+r.t).toLowerCase().includes(q));
+    list.innerHTML = rows.length ? rows.map(r=>`
+      <div class="reg-row"><span class="rnum">${r.n}</span>
+        <div class="rdesc">${esc(r.d)}<span>${r.t}</span></div></div>`).join("")
+      : '<div class="empty">No match — try a broader term, or search Army Pubs directly.</div>';
+  }
+  draw("");
+  t.querySelector("#regSearch").addEventListener("input", e=>draw(e.target.value.toLowerCase().trim()));
+}
+
+/* --- Cover Sheet Generator */
+function renderCover(t){
+  t.innerHTML = `
+    <button class="rback">‹ The Armory</button>
+    <div class="rpanel glass">
+      <h3>COVER SHEET GENERATOR</h3>
+      <div class="rsub">Packet cover pages that look squared away. Fill it, preview it, print it.</div>
+      <div class="gform" style="padding:0;margin:0">
+        <input id="csTitle" maxlength="90" placeholder="Document title — e.g. Promotion Packet, SGT Board">
+        <div class="grid2">
+          <input id="csOrg" maxlength="70" placeholder="Unit / organization">
+          <input id="csBy" maxlength="60" placeholder="Prepared by — rank & name">
+        </div>
+        <div class="grid2">
+          <input id="csDate" type="date">
+          <select id="csMark"><option value="">No marking</option><option>UNCLASSIFIED</option>
+            <option>CUI</option><option>DRAFT</option><option>FOR OFFICIAL USE ONLY</option></select>
+        </div>
+      </div>
+      <div class="cs-preview" id="csPrev"></div>
+      <button class="btn-gold" style="padding:10px 24px;font-size:13.5px" id="csPrint">Open Print View</button>
+      <div class="note">Marking is cosmetic — actual classification and CUI handling follow your unit's SOP, not an app.</div>
+    </div>`;
+  t.querySelector(".rback").onclick = renderArmory;
+  const ids = ["csTitle","csOrg","csBy","csDate","csMark"];
+  function prev(){
+    const [ti,org,by,dt,mk] = ids.map(id=>t.querySelector("#"+id).value);
+    t.querySelector("#csPrev").innerHTML =
+      `${mk?`<div class="csmark">${esc(mk)}</div>`:""}
+       <h4>${esc(ti)||"DOCUMENT TITLE"}</h4>
+       <div class="csorg">${esc(org)||"Unit / Organization"}</div>
+       <div class="csby">${by?`Prepared by ${esc(by)}`:""}${dt?` · ${new Date(dt+"T00:00").toLocaleDateString([],{year:"numeric",month:"long",day:"numeric"})}`:""}</div>
+       ${mk?`<div class="csmark" style="margin-top:16px">${esc(mk)}</div>`:""}`;
+  }
+  ids.forEach(id=> t.querySelector("#"+id).addEventListener("input", prev)); prev();
+  t.querySelector("#csPrint").onclick = ()=>{
+    const [ti,org,by,dt,mk] = ids.map(id=>t.querySelector("#"+id).value);
+    const w = open("", "_blank");
+    if(!w){ toast("Allow pop-ups to print"); return; }
+    w.document.write(`<!doctype html><title>${esc(ti)||"Cover Sheet"}</title>
+      <style>body{font-family:Georgia,serif;display:flex;flex-direction:column;align-items:center;justify-content:center;
+        min-height:96vh;text-align:center;color:#111}
+        .mk{font-family:Arial;font-weight:bold;letter-spacing:.35em;font-size:13px;margin:14px 0}
+        h1{font-size:26px;letter-spacing:.06em;margin:26px 0 8px;text-transform:uppercase}
+        .org{font-size:15px;color:#333}.by{margin-top:36px;font-size:13px;color:#444}</style>
+      ${mk?`<div class="mk">${esc(mk)}</div>`:""}
+      <h1>${esc(ti)||"Document Title"}</h1>
+      <div class="org">${esc(org)||""}</div>
+      <div class="by">${by?`Prepared by ${esc(by)}<br>`:""}${dt?new Date(dt+"T00:00").toLocaleDateString([],{year:"numeric",month:"long",day:"numeric"}):""}</div>
+      ${mk?`<div class="mk" style="margin-top:auto">${esc(mk)}</div>`:""}`);
+    w.document.close(); w.focus(); w.print();
+  };
+}
+
+/* --- News */
+function renderNews(t){
+  t.innerHTML = `
+    <button class="rback">‹ The Armory</button>
+    <div class="rpanel glass">
+      <h3>SITUATION ROOM</h3>
+      <div class="rsub">The outlets worth your time. Opens in a new tab.</div>
+      ${NEWS.map(n=>`<a class="crow fade-in" style="text-decoration:none" href="${n.url}" target="_blank" rel="noopener">
+        <div class="cicon">📰</div>
+        <div><div class="cname">${esc(n.name)}</div><div class="cnote">${esc(n.d)}</div></div>
+        <div class="cnum"><span style="color:var(--gold-bright);font-weight:700">↗</span></div></a>`).join("")}
+    </div>`;
+  t.querySelector(".rback").onclick = renderArmory;
+}
+
+/* ---------------- PWA + APPLE PUSH ------------------------------------- */
+/* sw.js + manifest.webmanifest + the icon PNGs must sit next to this file.
+   Push server side: see PUSH-SETUP.md (VAPID keys, subscriptions table, edge fn). */
+if("serviceWorker" in navigator){
+  addEventListener("load", ()=> navigator.serviceWorker.register("/sw.js").catch(()=>{}));
+}
+const VAPID_PUBLIC_KEY = "PASTE_VAPID_PUBLIC_KEY_HERE";   // npx web-push generate-vapid-keys
+const isIOSDevice = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const runsStandalone = ()=> matchMedia("(display-mode: standalone)").matches || navigator.standalone===true;
+function urlB64ToU8(s){
+  const pad = "=".repeat((4 - s.length % 4) % 4);
+  const b = atob((s + pad).replace(/-/g,"+").replace(/_/g,"/"));
+  return Uint8Array.from([...b].map(c=>c.charCodeAt(0)));
+}
+async function refreshNotifStatus(){
+  const el = $("notifStatus"); if(!el) return;
+  if(!("Notification" in window) || !("serviceWorker" in navigator)){ el.textContent = "Not supported in this browser"; return; }
+  if(isIOSDevice && !runsStandalone()){ el.textContent = "Install to Home Screen to unlock"; return; }
+  if(Notification.permission === "granted"){
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    el.textContent = sub ? "✓ Armed — notifications on" : "Permission granted — tap to arm";
+  } else if(Notification.permission === "denied"){
+    el.textContent = "Blocked in browser settings";
+  } else el.textContent = "";
+}
+$("notifBtn").onclick = async ()=>{
+  if(!("Notification" in window) || !("PushManager" in window)){ toast("This browser doesn't support push"); return; }
+  if(isIOSDevice && !runsStandalone()){
+    toast("First: Share → Add to Home Screen, then enable from the installed app"); return;
+  }
+  if(VAPID_PUBLIC_KEY.startsWith("PASTE_")){
+    toast("Server keys not set yet — see PUSH-SETUP.md"); return;
+  }
+  const perm = await Notification.requestPermission();
+  if(perm !== "granted"){ refreshNotifStatus(); return; }
+  try{
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlB64ToU8(VAPID_PUBLIC_KEY)
+    });
+    if(!demo){
+      const {error} = await sb.from("push_subscriptions")
+        .upsert({endpoint: sub.endpoint, user_id: me.id, sub: sub.toJSON()});
+      if(error){ toast("Subscribed on-device; run the push_subscriptions SQL to store it"); }
+      else toast("Notifications armed ✓");
+    } else toast("Notifications armed (demo — local only)");
+  }catch(e){ toast("Push subscribe failed: " + e.message); }
+  refreshNotifStatus();
+};
+
+/* ---------------- MOTION HELPERS --------------------------------------- */
+/* stagger children into a spring cascade (55ms apart, capped so long lists don't crawl) */
+function cascade(el){
+  if(!el) return;
+  [...el.children].forEach((c,i)=>{
+    c.classList.remove("spring-item"); void c.offsetWidth;
+    c.style.animationDelay = (Math.min(i,10)*55)+"ms";
+    c.classList.add("spring-item");
+  });
+}
+/* animate a number ticking up to its value */
+function countUp(el, target){
+  target = +target||0;
+  const t0 = performance.now(), dur = 620;
+  (function step(t){
+    const k = Math.min(1,(t-t0)/dur), e = 1-Math.pow(1-k,3);   // ease-out cubic
+    el.textContent = Math.round(target*e);
+    if(k<1) requestAnimationFrame(step);
+  })(t0);
+}
+
+/* ---------------- AWARDS & QUALIFICATIONS ------------------------------ */
+const AWARD_CATALOG = ["Ranger Tab","Airborne","Air Assault","Sapper Tab","Pathfinder",
+  "CIB","CAB","EIB","ESB","Combat Medical Badge","EFMB","Jungle Expert",
+  "Expert Marksman","Jumpmaster","Combat Diver"];
+const parseAwards = s => { if(!s) return []; if(Array.isArray(s)) return s;
+  try{ const a = JSON.parse(s); return Array.isArray(a)?a:[]; }
+  catch{ return String(s).split(",").map(x=>x.trim()).filter(Boolean); } };
+const awardChips = list => (list||[]).map(a=>`<span class="award">${esc(a)}</span>`).join("");
+let editAwards = [];
+
+function renderAwardEditor(){
+  $("pAwards").innerHTML = awardChips(editAwards);
+  const pick = $("awardPick");
+  const all = [...new Set([...AWARD_CATALOG, ...editAwards])];
+  pick.innerHTML = all.map(a=>
+    `<button type="button" class="${editAwards.includes(a)?"on":""}" data-a="${esc(a)}">${esc(a)}</button>`).join("");
+  pick.querySelectorAll("button").forEach(b=>{
+    b.onclick = ()=>{
+      const a = b.dataset.a;
+      editAwards = editAwards.includes(a) ? editAwards.filter(x=>x!==a) : [...editAwards, a];
+      renderAwardEditor();
+    };
+  });
+}
+$("awardAdd").onclick = ()=>{
+  const v = $("awardCustom").value.trim();
+  if(!v) return;
+  if(!editAwards.some(a=>a.toLowerCase()===v.toLowerCase())) editAwards = [...editAwards, v];
+  $("awardCustom").value = "";
+  renderAwardEditor();
+};
+$("awardCustom").addEventListener("keydown", e=>{ if(e.key==="Enter") $("awardAdd").click(); });
+
+/* ---------------- PROFILE MODAL + BANNERS ----------------------------- */
+function applyBanner(el, labelEl, p){
+  const b = p.banner || (p.primary_group ? "group:"+p.primary_group : "");
+  el.classList.remove("empty");
+  el.style.display = b ? "" : "none";
+  if(!b) { if(labelEl) labelEl.textContent=""; return; }
+  if(b.startsWith("data:")){                       // custom uploaded photo
+    el.style.background = `url(${b}) center/cover no-repeat`;
+    if(labelEl) labelEl.textContent = "";
+    return;
+  }
+  if(b==="branch" && p.branch){
+    el.style.background = `linear-gradient(120deg, var(--${p.branch}), rgba(0,0,0,.55) 70%, var(--${p.branch}))`;
+    if(labelEl) labelEl.textContent = BRANCHES[p.branch]?.name || "";
+  }else{
+    el.style.background = "linear-gradient(120deg, rgba(212,175,55,.5), rgba(212,175,55,.1) 55%, rgba(212,175,55,.35))";
+    if(labelEl) labelEl.textContent = b.startsWith("group:") ? "⚑ "+b.slice(6) : "";
+  }
+}
+
+async function openProfileModal(uid, seed){
+  if(me && uid===me.id){ show("profile"); return; }   // your own face opens your profile
+  const scrim = $("pmScrim");
+  scrim.classList.remove("hidden");
+  document.body.classList.add("depth");
+  let p = {...(peopleCache[uid]||{}), ...(seed||{})};
+  $("pmName").innerHTML = esc(p.display_name||"Member") + (p.verified?' <span class="badge">⛨</span>':"");
+  $("pmAvatar").innerHTML = avatarHtml(p);
+  $("pmSub").textContent = [p.rank, p.branch?BRANCHES[p.branch]?.name:null, p.status].filter(Boolean).join(" · ") || "—";
+  $("pmTags").innerHTML = p.primary_group ? `<span class="gtag">⚑ ${esc(p.primary_group)}</span>` : "";
+  $("pmAwards").innerHTML = awardChips(parseAwards(p.awards));
+  applyBanner($("pmBanner"), $("pmBannerLabel"), p);
+  $("pmPosts").textContent = "—"; $("pmSalutes").textContent = "—";
+  // actions
+  const acts = $("pmActs");
+  const friend = isFriend(uid), pending = following.has(uid) && !friend;
+  acts.innerHTML = `
+    ${friend ? `<button class="fb-gold" id="pmMsg">Message</button>` : ""}
+    <button class="${friend?"fb-ghost":"fb-gold"}" id="pmFr">${friend?"✓ Comrades":(pending?"⏳ Pending":"＋ Comrade")}</button>`;
+  const frBtn = $("pmFr");
+  if(frBtn) frBtn.onclick = async ()=>{
+    if(friend) return;
+    if(pending){ await unfollow(uid); frBtn.textContent="＋ Comrade"; return; }
+    await follow(uid); frBtn.textContent = isFriend(uid) ? "✓ Comrades" : "⏳ Pending";
+    toast(isFriend(uid) ? "Comrade added" : "Request sent");
+  };
+  const msgBtn = $("pmMsg");
+  if(msgBtn) msgBtn.onclick = ()=>{ closeModal(); show("dms"); openThread(uid); };
+  // live enrich: full profile + stats + groups
+  if(demo){
+    countUp($("pmPosts"), demoPosts.filter(x=>x.author_id===uid).length);
+    countUp($("pmSalutes"), demoPosts.filter(x=>x.author_id===uid).reduce((a,x)=>a+x.saluteCount,0));
+  }else{
+    try{
+      const [{data:prof},{count:pc},{data:sal},{data:gm}] = await Promise.all([
+        sb.from("profiles").select("*").eq("id",uid).single(),
+        sb.from("posts").select("id",{count:"exact",head:true}).eq("author_id",uid),
+        sb.from("posts").select("salutes(user_id)").eq("author_id",uid),
+        sb.from("group_members").select("groups(name)").eq("user_id",uid)
+      ]);
+      if(prof){ p = {...p, ...prof}; peopleCache[uid] = {...peopleCache[uid], ...prof};
+        $("pmName").innerHTML = esc(p.display_name) + (p.verified?' <span class="badge">⛨</span>':"");
+        $("pmAvatar").innerHTML = avatarHtml(p);
+        $("pmSub").textContent = [p.rank, p.branch?BRANCHES[p.branch]?.name:null, p.status].filter(Boolean).join(" · ") || "—";
+        applyBanner($("pmBanner"), $("pmBannerLabel"), p);
+        $("pmAwards").innerHTML = awardChips(parseAwards(p.awards));
+      }
+      countUp($("pmPosts"), pc??0);
+      countUp($("pmSalutes"), (sal||[]).reduce((a,r)=>a+r.salutes.length,0));
+      const gs = (gm||[]).map(r=>r.groups?.name).filter(Boolean);
+      if(gs.length) $("pmTags").innerHTML = gs.map(n=>`<span class="gtag">⚑ ${esc(n)}</span>`).join("");
+    }catch(e){ /* stats stay dashed if tables are missing */ }
+  }
+}
+/* shared: pick an image, crop to W×H cover, return small JPEG data URL */
+function pickImage(fileInput, W, H, quality, done){
+  fileInput.onchange = ()=>{
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if(!file) return;
+    if(!/^image\//.test(file.type)){ toast("Pick an image file"); return; }
+    const img = new Image();
+    img.onload = ()=>{
+      /* never upscale past the source's native pixels — enlarging is what causes blur */
+      const cover = Math.max(W/img.width, H/img.height);
+      const shrink = cover > 1 ? 1/cover : 1;
+      const outW = Math.round(W*shrink), outH = Math.round(H*shrink);
+      const c = document.createElement("canvas"); c.width=outW; c.height=outH;
+      const ctx = c.getContext("2d");
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";                     // bicubic-grade resampling
+      const scale = Math.max(outW/img.width, outH/img.height); // cover crop at output size
+      const sw = outW/scale, sh = outH/scale;
+      ctx.drawImage(img, (img.width-sw)/2, (img.height-sh)/2, sw, sh, 0, 0, outW, outH);
+      URL.revokeObjectURL(img.src);
+      done(c.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(img.src); toast("Couldn't read that image"); };
+    img.src = URL.createObjectURL(file);
+  };
+  fileInput.click();
+}
+
+/* tap the profile photo -> square 384px (2x the 76px+ display sizes = crisp on retina) */
+$("pAvatar").onclick = ()=> pickImage($("avatarFile"), 384, 384, 0.86, dataUrl=>{
+  me.avatar_url = dataUrl;
+  $("fAvatar").value = "";
+  $("pAvatar").innerHTML = avatarHtml(me);
+  toast("Photo staged — hit Save Profile to lock it in");
+});
+
+/* tap the banner strip -> wide 1280×400 (2x display width); skipping the picker leaves your themed default untouched */
+$("pBanner").onclick = ()=> pickImage($("bannerFile"), 1280, 400, 0.84, dataUrl=>{
+  me.banner = dataUrl;
+  renderProfile();
+  toast("Banner staged — hit Save Profile to lock it in");
+});
+
+function closeModal(){ $("pmScrim").classList.add("hidden"); document.body.classList.remove("depth"); }
+$("pmClose").onclick = closeModal;
+$("pmScrim").addEventListener("click", e=>{ if(e.target===$("pmScrim")) closeModal(); });
+document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeModal(); });
+
+</script>
+</body>
+</html>
